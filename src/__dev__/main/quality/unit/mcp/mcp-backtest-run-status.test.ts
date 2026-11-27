@@ -2,13 +2,12 @@ import fs from "fs-extra";
 import { randomUUID } from "crypto";
 import { afterEach, describe, expect, it } from "vitest";
 
-import backtestMcp from "@/lib/dev/backtestPrecision/mcp";
 import backtestResultCache from "@/lib/dev/backtestPrecision/api/cache";
-import runtimeMcpTools from "@/lib/system/mcp/tools";
+import mcpServer from "@/lib/mcp-server";
 import type { RuntimeMcpAuthenticatedToken } from "@/lib/system/mcp/types";
 import type { RuntimeMcpTokenRecord } from "@/lib/system/runtime/types";
 
-backtestMcp.register();
+const runtimeMcpTools = mcpServer.tools;
 
 const auth: RuntimeMcpAuthenticatedToken = {
   permissions: new Set(["backtest.read"]),

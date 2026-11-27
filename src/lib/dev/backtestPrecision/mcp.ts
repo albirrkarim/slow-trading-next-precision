@@ -1,6 +1,5 @@
 import fs from "fs-extra";
 
-import { runtimeMcp } from "@/lib/system/mcp";
 import { runtimeStorage } from "@/lib/system/storage";
 import sanitize from "@/lib/system/storage/sanitize";
 import systemTime from "@/lib/system/time";
@@ -526,50 +525,27 @@ async function featureGateEvaluate(args: Record<string, unknown>) {
   });
 }
 
-/** Registers every backtest tool handler — gating happens in tools.call. */
-function register() {
-  const tools = runtimeMcp.tools;
-  tools.registerHandler("backtest_config_template", () => configTemplate());
-  tools.registerHandler("backtest_precision_run", ({ args }) => run(args));
-  tools.registerHandler("backtest_run_status", ({ args }) => runStatus(args));
-  tools.registerHandler("backtest_result_read", ({ args }) => resultRead(args));
-  tools.registerHandler("backtest_runs_list", ({ args }) => runsList(args));
-  tools.registerHandler("backtest_trade_inspect", ({ args }) =>
-    tradeInspect(args),
-  );
-  tools.registerHandler("backtest_result_metrics", ({ args }) =>
-    resultMetrics(args),
-  );
-  tools.registerHandler("backtest_leaderboard_save", ({ args }) =>
-    leaderboardSave(args),
-  );
-  tools.registerHandler("backtest_leaderboard_list", ({ args }) =>
-    leaderboardList(args),
-  );
-  tools.registerHandler("backtest_leaderboard_delete", ({ args }) =>
-    leaderboardDelete(args),
-  );
-  tools.registerHandler("backtest_profile_list", () => profileList());
-  tools.registerHandler("backtest_profile_upsert", ({ args }) =>
-    profileUpsert(args),
-  );
-  tools.registerHandler("backtest_profile_delete", ({ args }) =>
-    profileDelete(args),
-  );
-  tools.registerHandler("feature_gate_list", () => ({
-    gates: featureGate.list(),
-  }));
-  tools.registerHandler("feature_gate_datasets", async () => ({
+/** Backtest and feature-gate tool handlers, bound to their tools in `mcp-tools.ts`. */
+const backtestMcpHandlers = {
+  configTemplate,
+  featureGateDatasets: async () => ({
     datasets: await featureGate.dataset.listRuns(),
-  }));
-  tools.registerHandler("feature_gate_rows", ({ args }) =>
-    featureGateRows(args),
-  );
-  tools.registerHandler("feature_gate_evaluate", ({ args }) =>
-    featureGateEvaluate(args),
-  );
-}
+  }),
+  featureGateEvaluate,
+  featureGateList: () => ({ gates: featureGate.list() }),
+  featureGateRows,
+  leaderboardDelete,
+  leaderboardList,
+  leaderboardSave,
+  profileDelete,
+  profileList,
+  profileUpsert,
+  resultMetrics,
+  resultRead,
+  run,
+  runStatus,
+  runsList,
+  tradeInspect,
+} as const;
 
-const backtestMcp = { register } as const;
-
-export default backtestMcp;
+export default backtestMcpHandlers;

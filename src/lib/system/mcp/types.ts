@@ -19,27 +19,46 @@ export const RUNTIME_MCP_PERMISSIONS: RuntimeMcpPermission[] = [
   "backtest.leaderboard.write",
 ];
 
-export interface RuntimeMcpToolDefinition {
-  name: string;
-  description: string;
-  permission: RuntimeMcpPermission;
-  inputSchema: Record<string, unknown>;
-  readOnlyHint?: boolean;
-  /**
-   * Dev-instance-only tool: stays listed for discovery, but tools/call
-   * returns a warning payload instead of dispatching when the composition
-   * root reports dev tooling disabled.
-   */
-  devOnly?: boolean;
-}
-
 export interface RuntimeMcpAuthenticatedToken {
   token: RuntimeMcpTokenRecord;
   permissions: Set<RuntimeMcpPermission>;
 }
 
-/** One tool invocation resolved through the dispatch registry. */
-export type RuntimeMcpToolHandler = (params: {
+/** What a tool handler receives for one invocation. */
+export interface RuntimeMcpToolContext {
+  /** Arguments already checked against the tool's input schema. */
   args: Record<string, unknown>;
   auth: RuntimeMcpAuthenticatedToken;
-}) => Promise<unknown> | unknown;
+}
+
+export type RuntimeMcpToolHandler = (
+  context: RuntimeMcpToolContext,
+) => Promise<unknown> | unknown;
+
+/** JSON Schema of a tool's arguments: a flat object with known properties. */
+export interface RuntimeMcpInputSchema {
+  type: "object";
+  properties: Record<string, Record<string, unknown>>;
+  required: string[];
+  additionalProperties: false;
+}
+
+/**
+ * One MCP tool: what it is, who may call it, what it accepts, and what it
+ * does. Schema and handler live together so a tool is read in one place.
+ */
+export interface RuntimeMcpTool {
+  name: string;
+  description: string;
+  /** Every listed permission is required to see and call the tool. */
+  permissions: RuntimeMcpPermission[];
+  inputSchema: RuntimeMcpInputSchema;
+  /** True for tools that never change anything. */
+  readOnly?: boolean;
+  /**
+   * Dev-instance-only tool: stays listed for discovery, but a call returns a
+   * warning instead of running where dev tooling is disabled.
+   */
+  devOnly?: boolean;
+  handler: RuntimeMcpToolHandler;
+}

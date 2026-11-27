@@ -58,21 +58,10 @@ describe("balance_read live freshness", () => {
     expect(summary.staleAccounts).toEqual(["second", "third"]);
   });
 
-  it("carries the engine mode, description, strategy notes and the new-entries switch", () => {
+  it("keeps to balances: the engine mode travels with it, account notes and positions do not", () => {
     const summary = runtimeMcpBalanceSummary.create({
       activeMode: "sandbox",
-      dashboardState: {
-        accountSummaries: [
-          account("main"),
-          { ...account("second"), enabled: false },
-        ],
-        accounts: [
-          { slug: "main", trading: { notes: "  Level 1-3\nMax loss $20 " } },
-          { slug: "second", trading: {} },
-        ],
-        balances,
-        config: { description: " Small bullet, high rate. " },
-      } as unknown as RuntimeDashboardState,
+      dashboardState: { accountSummaries: [account("main")], balances } as RuntimeDashboardState,
       instanceName: "PRECISION",
       mode: "live",
     });
@@ -80,58 +69,9 @@ describe("balance_read live freshness", () => {
     // A live balance read from an engine that only trades in sandbox.
     expect(summary.mode).toBe("live");
     expect(summary.activeMode).toBe("sandbox");
-    expect(summary.description).toBe("Small bullet, high rate.");
-    expect(
-      summary.accounts.map((item) => [item.slug, item.entriesEnabled, item.strategyNotes]),
-    ).toEqual([
-      ["main", true, "Level 1-3\nMax loss $20"],
-      ["second", false, ""],
-    ]);
-  });
-
-  it("summarizes open positions overall and per account without adding them to total asset", () => {
-    const seenAt = Date.UTC(2026, 10, 27, 10, 0, 0);
-    const position = (slug: string, netUsdt: number, marginUsdt: number, lastUpdated?: number) => ({
-      account: slug,
-      direction: netUsdt < 0 ? "SHORT" : "LONG",
-      symbol: netUsdt < 0 ? "sui" : "SOL",
-      exposure: { marginUsdt },
-      lastMonitoringStage: lastUpdated ? { lastUpdated, reason: "", stage: "standard" } : undefined,
-      pnl: { netPct: netUsdt * 2, netUsdt },
-    });
-    const summary = runtimeMcpBalanceSummary.create({
-      activeMode: "sandbox",
-      dashboardState: {
-        accountSummaries: [account("main"), account("second")],
-        balances,
-        openPositions: [
-          position("main", 1.5, 10, seenAt - 60_000),
-          position("main", -0.4, 15, seenAt),
-          // Already closed rows never count.
-          { ...position("second", 9, 9), closed: { t: seenAt } },
-        ],
-      } as unknown as RuntimeDashboardState,
-      instanceName: "PRECISION",
-      mode: "sandbox",
-    });
-
-    expect(summary.openPositions).toEqual({
-      count: 2,
-      marginUsdt: 25,
-      // Listed biggest loss first.
-      positions: [
-        { account: "main", direction: "SHORT", marginUsdt: 15, pct: -0.8, symbol: "SUI", unrealizedUsdt: -0.4 },
-        { account: "main", direction: "LONG", marginUsdt: 10, pct: 3, symbol: "SOL", unrealizedUsdt: 1.5 },
-      ],
-      unrealizedUsdt: 1.1,
-      updatedAt: "2026-11-27T10:00:00.000Z",
-    });
-    expect(summary.accounts.map((item) => item.openPositions)).toEqual([
-      summary.openPositions,
-      { count: 0, marginUsdt: 0, positions: [], unrealizedUsdt: 0, updatedAt: null },
-    ]);
-    // Unrealized P&L stays out of total asset.
-    expect(summary.balance.totalAsset).toBe(100);
+    expect(Object.keys(summary.accounts[0]).sort()).toEqual(["balance", "liveBalance", "mode", "name", "slug"]);
+    expect(summary).not.toHaveProperty("openPositions");
+    expect(summary).not.toHaveProperty("description");
   });
 
   it("omits freshness for sandbox accounts", () => {

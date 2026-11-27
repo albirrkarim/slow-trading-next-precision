@@ -16,14 +16,15 @@ vi.mock("@/lib/dev/backtestPrecision/api/cache", () => ({
 }));
 
 import backtestRunner from "@/lib/dev/backtestPrecision/api/runner";
-import backtestMcp from "@/lib/dev/backtestPrecision/mcp";
-import runtimeMcpTools from "@/lib/system/mcp/tools";
+import mcpServer from "@/lib/mcp-server";
 import type { RuntimeMcpAuthenticatedToken } from "@/lib/system/mcp/types";
 import type { BacktestChunkedResult } from "@/lib/dev/backtestPrecision/backtest/backtest-precision-types";
 import type {
   RuntimeMcpPermission,
   RuntimeMcpTokenRecord,
 } from "@/lib/system/runtime/types";
+
+const runtimeMcpTools = mcpServer.tools;
 
 function authWith(
   permissions: RuntimeMcpPermission[],
@@ -53,7 +54,7 @@ const runCall = () =>
 
 describe("backtest_precision_run slot", () => {
   afterEach(() => {
-    runtimeMcpTools.resetHandlers();
+    runtimeMcpTools.resetOverrides();
     vi.mocked(backtestRunner.activeRun).mockReset();
     vi.mocked(backtestRunner.start).mockReset();
   });
@@ -64,7 +65,6 @@ describe("backtest_precision_run slot", () => {
       cacheKey: occupyingKey,
       startedAt: 123,
     });
-    backtestMcp.register();
 
     const result = await runCall();
 
@@ -89,7 +89,6 @@ describe("backtest_precision_run slot", () => {
       cachePath: "/tmp/btest-cache",
       result: Promise.resolve({} as BacktestChunkedResult),
     });
-    backtestMcp.register();
 
     const result = await runCall();
 

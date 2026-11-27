@@ -397,6 +397,8 @@ function buildState(params: {
 /** Loads one account's persisted dashboard inputs for the active mode. */
 async function loadAccountSource(params: {
   account: RuntimeAccountConfig;
+  /** False skips the closed-trade history files (balance-only reads). */
+  history?: boolean;
   mode: RuntimeMode;
 }): Promise<RuntimeDashboardAccountSource> {
   const [modeState, history] = await Promise.all([
@@ -404,9 +406,11 @@ async function loadAccountSource(params: {
       accountSlug: params.account.slug,
       mode: params.mode,
     }),
-    runtimeStorage.history.readAll(params.mode, {
-      account: params.account.slug,
-    }),
+    params.history === false
+      ? []
+      : runtimeStorage.history.readAll(params.mode, {
+          account: params.account.slug,
+        }),
   ]);
 
   return {
@@ -661,6 +665,7 @@ async function buildCombined(
   for (const account of accounts) {
     const source = await loadAccountSource({
       account,
+      history: options?.history,
       mode,
     });
     const snapshot = buildState({

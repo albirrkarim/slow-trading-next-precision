@@ -439,15 +439,38 @@ so yes its not floating asset. based on the pnl of active position
 
 TC: `PROD:TOTAL_ASSET`
 
+**MCP tool contract**
+
+Every MCP tool is one definition: `name`, `description`, the `permissions` it
+needs, an `inputSchema`, and its handler. One registry holds them all and
+rejects a second tool with the same name.
+
+- A token sees and may call a tool only when it holds **every** permission
+  the tool lists. `tools/list` returns nothing else.
+- Arguments are checked against the tool's `inputSchema` before the handler
+  runs: an unknown argument name, a missing required argument, a wrong type,
+  or a value outside an enum is an error that names the argument. Nothing is
+  silently ignored.
+- Date ranges are always `start` and `end`, inclusive UTC days (YYYY-MM-DD).
+- `mode` is always `live`, `sandbox`, or `active` (the mode the engine trades
+  in).
+- Accounts are identified the same way in every tool: `slug`, `name`, `type`.
+  The account description is not exposed, because it can hold a login email.
+- Tool results are returned as `structuredContent` and as compact JSON text.
+
+TC: `PROD:MCP_ARGUMENT_VALIDATION`
+
+TC: `PROD:MCP_ACCOUNT_IDENTITY_REDACTION`
+
 **MCP balance contract**
 
 The read-only `balance_read` tool exposes the same canonical balance
-model for the active, live, or sandbox mode. The top-level `balance` is summed
-across every enabled exchange account and `accounts[]` retains the contribution
-from each included account. Disabled accounts are excluded. The response also
-includes the balance equations and a plain-language meaning for every field so
-agents do not guess how spendable, reserved, Safe Haven, locked, or total asset
-values relate.
+model for the active, live, or sandbox mode, and nothing else. The top-level
+`balance` is summed across every exchange account included in accounting and
+`accounts[]` retains the contribution from each included account. The response
+also includes the balance equations and a plain-language meaning for every
+field so agents do not guess how spendable, reserved, Safe Haven, locked, or
+total asset values relate.
 
 Live mode attempts to refresh the exchange-free USDT balance and may fall back
 to persisted state when the exchange read fails. Sandbox mode uses simulated
@@ -456,34 +479,53 @@ equity and does not include unrealized P&L.
 
 `mode` is the balance source of the read. `activeMode` is the mode the engine
 is trading in, so a consumer can tell a live balance read from an engine that
-is only simulating trades in sandbox. The response also carries context a
-treasury view needs without a second tool: the instance `description`, and per
-account `strategyNotes` (the account's Trading notes, empty when none) and
-`entriesEnabled` (the account's New entries switch; `false` stops new
-positions only, open positions are still managed).
+is only simulating trades in sandbox.
 
-The response also summarizes the positions open in the read's `mode`, at the
-top level and per account, as `openPositions`: `count`, `marginUsdt` (the
-margin committed to them, the same money as `balance.locked`),
-`unrealizedUsdt` (the sum of their fee-aware `pnl.netUsdt`), `updatedAt`
-(the newest monitoring pass behind those figures, `null` when unknown or none
-are open) and `positions` (each one's account, symbol, direction, margin,
-unrealized net P&L and unlevered net percent; biggest loss first, at most 50,
-while the totals always cover every open position). Unrealized P&L is not part of `totalAsset`; floating equity is
+Account notes, entry switches, gain and open positions are not part of
+`balance_read`; they belong to `treasury_read`. A balance read does not load
+trade history.
+
+TC: `PROD:MCP_BALANCE`
+
+TC: `PROD:MULTI_ACCOUNT_COMBINED_MCP_BALANCE`
+
+**MCP treasury contract**
+
+The read-only `treasury_read` tool is the one call a treasury view needs. It
+requires both `balance.read` and `trade_history.read`, because it reports open
+positions next to balances. It takes `mode` and an optional `start`/`end`
+range, and returns:
+
+- `instance`: the instance `name` and `description`.
+- `mode` and `activeMode`, as in `balance_read`.
+- `balance` and `staleAccounts`, the same figures `balance_read` reports.
+- `accounts[]`: each account's identity, `entriesEnabled` (its New entries
+  switch; `false` stops new positions only, open positions are still
+  managed), `accountingEnabled`, `strategyNotes` (its Trading notes, empty
+  when none), `balance`, `liveBalance` freshness, and `openPositions`.
+- `openPositions`, at the top level and per account: `count`, `marginUsdt`
+  (the margin committed to them, the same money as `balance.locked`),
+  `unrealizedUsdt` (the sum of their fee-aware `pnl.netUsdt`), `updatedAt`
+  (the newest monitoring pass behind those figures, `null` when unknown or
+  none are open) and `positions` (each one's account, symbol, direction,
+  margin, unrealized net P&L and unlevered net percent; biggest loss first,
+  at most 50, while the totals always cover every open position).
+
+Unrealized P&L is not part of `totalAsset`; floating equity is
 `totalAsset + unrealizedUsdt`. Positions of a mode the engine is not trading
 in keep the P&L of their last monitoring pass, which `updatedAt` makes
 visible.
 
-TC: `PROD:MCP_BALANCE`
+TC: `PROD:MCP_TREASURY`
 
-**MCP balance gain**
+**MCP treasury gain**
 
-`balance_read` accepts an optional inclusive UTC range, `gainStart` and
-`gainEnd` (YYYY-MM-DD, both required together). With it, every account and the
-top level carry `gain`: the change of total asset over the range, read from
-that account's daily balance snapshots of the read's `mode`.
+With `start` and `end` (both required together), every account and the top
+level of `treasury_read` carry `gain`: the change of total asset over the
+range, read from that account's daily balance snapshots of the read's `mode`.
+Without a range no `gain` field is returned.
 
-- Baseline: the last snapshot before `gainStart`; for an account whose first
+- Baseline: the last snapshot before `start`; for an account whose first
   snapshot falls inside the range, that first snapshot. `startDay` reports the
   day actually used.
 - Closing balance: the account's current `totalAsset` when the range reaches
@@ -500,9 +542,7 @@ Snapshots are written once per UTC day for the mode the engine trades in, so
 the other mode's baseline can be old; `startDay` makes that visible. Deposits
 and withdrawals are not separated from trading results.
 
-TC: `PROD:MCP_BALANCE_GAIN`
-
-TC: `PROD:MULTI_ACCOUNT_COMBINED_MCP_BALANCE`
+TC: `PROD:MCP_TREASURY_GAIN`
 
 **MCP engine-state contract**
 

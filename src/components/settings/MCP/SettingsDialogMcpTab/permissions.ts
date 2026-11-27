@@ -39,7 +39,8 @@ export const MCP_PERMISSIONS: Array<{
     {
       key: "trade_history.read",
       label: "Trade history read",
-      description: "Read closed history and open positions.",
+      description:
+        "Read closed history and open positions. Together with Balance read it also unlocks treasury_read: account notes, open-position P&L and balance gain.",
     },
     {
       key: "monitoring.read",

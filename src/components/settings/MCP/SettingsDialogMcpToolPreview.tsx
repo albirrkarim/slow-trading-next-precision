@@ -6,8 +6,17 @@ import type { RuntimeMcpPermission } from "@/lib/system/runtime";
 export interface McpToolCatalogItem {
   description: string;
   name: string;
-  permission: RuntimeMcpPermission;
+  /** A token needs every one of these to see and call the tool. */
+  permissions: RuntimeMcpPermission[];
   readOnly: boolean;
+}
+
+/** True when a token's permissions cover everything the tool requires. */
+export function exposesTool(
+  granted: RuntimeMcpPermission[],
+  tool: McpToolCatalogItem,
+): boolean {
+  return tool.permissions.every((permission) => granted.includes(permission));
 }
 
 interface SettingsDialogMcpToolPreviewProps {
@@ -19,7 +28,7 @@ export default function SettingsDialogMcpToolPreview(
   props: SettingsDialogMcpToolPreviewProps,
 ) {
   const exposedTools = props.tools.filter((tool) =>
-    props.permissions.includes(tool.permission),
+    exposesTool(props.permissions, tool),
   );
 
   return (

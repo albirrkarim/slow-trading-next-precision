@@ -127,4 +127,9 @@ export interface RuntimeDashboardRealtimeOptions {
   refreshLiveBalance?: boolean;
   /** Limits a combined read to these account slugs; all accounts when omitted. */
   accountSlugs?: string[];
+  /**
+   * Set false when the caller only needs balances and open positions: the
+   * closed-trade history files are not read, and `history` comes back empty.
+   */
+  history?: boolean;
 }

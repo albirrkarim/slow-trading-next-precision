@@ -1,17 +1,10 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 
-// Coin tag backends live in dev/coins — register them as external MCP tool
-// handlers on top of the shared runtimeMcp dispatch.
-import coinTags from "@/lib/dev/coins/tags";
-import { coinMetadataSync } from "@/lib/dev/coins/tag-sync";
-import type { CoinTagState } from "@/lib/dev/coins/tag-types";
-import backtestMcp from "@/lib/dev/backtestPrecision/mcp";
 import { isDevBacktestEnabled } from "@/lib/dev/enabled";
-import { runtimeMcp } from "@/lib/system/mcp";
+import mcpServer from "@/lib/mcp-server";
 import type { RuntimeMcpAuthenticatedToken } from "@/lib/system/mcp";
 import { systemLog } from "@/lib/system/logging";
 import { runtimeLogs } from "@/lib/system/storage";
-
 
 interface JsonRpcRequest {
   jsonrpc?: "2.0";
@@ -62,96 +55,16 @@ function isNotification(request: JsonRpcRequest) {
   return !Object.hasOwn(request, "id");
 }
 
+/**
+ * A tool result in both MCP forms. The text copy is compact JSON: clients
+ * that read `structuredContent` ignore it, and the rest parse it either way.
+ */
 function buildToolCallResult(payload: unknown) {
   return {
-    content: [
-      {
-        type: "text",
-        text: JSON.stringify(payload, null, 2),
-      },
-    ],
+    content: [{ type: "text", text: JSON.stringify(payload) }],
     structuredContent: payload,
   };
 }
-
-function pickCoinMetadata(state: CoinTagState, symbol?: string) {
-  const normalizedSymbol = symbol?.trim().toUpperCase().replace(/_?USDT$/, "");
-  if (!normalizedSymbol) return state;
-
-  return {
-    coinDescriptions: state.coinDescriptions[normalizedSymbol]
-      ? {
-          [normalizedSymbol]: state.coinDescriptions[normalizedSymbol],
-        }
-      : {},
-    coinTags: {
-      [normalizedSymbol]: state.coinTags[normalizedSymbol] ?? [],
-    },
-    tags: state.tags,
-  };
-}
-
-runtimeMcp.tools.registerHandler("tags_list", () => coinTags.list());
-runtimeMcp.tools.registerHandler("tags_create", ({ args }) => {
-  const state = coinTags.create(
-    String(args.text ?? ""),
-    String(args.color ?? ""),
-    String(args.description ?? ""),
-    Object.hasOwn(args, "filters") ? args.filters : undefined,
-  );
-  void coinMetadataSync.broadcast(state);
-  return state;
-});
-runtimeMcp.tools.registerHandler("tags_update", ({ args }) => {
-  const state = coinTags.update(
-    Number(args.tagId),
-    String(args.text ?? ""),
-    String(args.color ?? ""),
-    String(args.description ?? ""),
-    Object.hasOwn(args, "filters") ? args.filters : undefined,
-  );
-  void coinMetadataSync.broadcast(state);
-  return state;
-});
-runtimeMcp.tools.registerHandler("tags_delete", ({ args }) => {
-  const state = coinTags.delete(Number(args.tagId));
-  void coinMetadataSync.broadcast(state);
-  return state;
-});
-runtimeMcp.tools.registerHandler("coin_metadata_get", ({ args }) =>
-  pickCoinMetadata(coinTags.list(), String(args.symbol ?? "")),
-);
-runtimeMcp.tools.registerHandler("coin_metadata_update", ({ args }) => {
-  const symbol = String(args.symbol ?? "");
-  let state = coinTags.list();
-  if (Object.hasOwn(args, "description")) {
-    state = coinTags.setDescription(symbol, String(args.description ?? ""));
-  }
-  if (Object.hasOwn(args, "tags")) {
-    const tagTexts = Array.isArray(args.tags) ? args.tags.map(String) : [];
-    state = coinTags.set(symbol, tagTexts);
-  }
-  void coinMetadataSync.broadcast(state);
-  return pickCoinMetadata(state, symbol);
-});
-runtimeMcp.tools.registerHandler(
-  "coin_metadata_broadcast",
-  async ({ args }) => {
-    const state = coinTags.list();
-    const peers = Array.isArray(args.peers)
-      ? args.peers.map(String)
-      : coinMetadataSync.manualPeers;
-    return {
-      peers,
-      results: await coinMetadataSync.broadcastToPeers(state, peers),
-    };
-  },
-);
-
-// Backtest tool handlers register unconditionally — the definitions carry
-// devOnly, so tools/call answers with a warning on instances where dev
-// backtesting is disabled instead of dispatching.
-backtestMcp.register();
 
 async function handleMcpRequest(
   request: JsonRpcRequest,
@@ -166,17 +79,17 @@ async function handleMcpRequest(
   }
 
   if (request.method === "initialize") {
-    const appName = runtimeMcp.identity.getAppName();
+    const appName = mcpServer.identity.getAppName();
     return jsonRpcResult(request.id, {
       protocolVersion:
         String(request.params?.protocolVersion ?? "").trim() || "2024-11-05",
       capabilities: {
         tools: {},
       },
-      instructions: runtimeMcp.identity.getInstructions(),
+      instructions: mcpServer.identity.getInstructions(),
       appName,
       serverInfo: {
-        name: runtimeMcp.identity.getServerName(),
+        name: mcpServer.identity.getServerName(),
         version: "0.1.0",
         appName,
       },
@@ -189,7 +102,7 @@ async function handleMcpRequest(
 
   if (request.method === "tools/list") {
     return jsonRpcResult(request.id, {
-      tools: runtimeMcp.tools.list(auth),
+      tools: mcpServer.tools.list(auth),
     });
   }
 
@@ -199,7 +112,7 @@ async function handleMcpRequest(
       request.params?.arguments && typeof request.params.arguments === "object"
         ? (request.params.arguments as Record<string, unknown>)
         : {};
-    const payload = await runtimeMcp.tools.call({
+    const payload = await mcpServer.tools.call({
       auth,
       devToolsEnabled: isDevBacktestEnabled(),
       name,
@@ -226,7 +139,7 @@ export default async function mcpHandler(
   res.setHeader("Cache-Control", "no-store");
 
   if (req.method === "GET") {
-    const appName = runtimeMcp.identity.getAppName();
+    const appName = mcpServer.identity.getAppName();
     res.status(200).json({
       name: `PRECISION MCP (${appName})`,
       appName,
@@ -245,7 +158,7 @@ export default async function mcpHandler(
 
   const rawToken = getBearerToken(req);
   const auth = rawToken
-    ? await runtimeMcp.tokens.authenticate(rawToken)
+    ? await mcpServer.tokens.authenticate(rawToken)
     : null;
   if (!auth) {
     res.status(401).json({

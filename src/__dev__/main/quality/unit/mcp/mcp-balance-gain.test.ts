@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import runtimeMcpBalanceGain from "@/lib/system/mcp/balance-gain";
 
-// PROD:MCP_BALANCE_GAIN
+// PROD:MCP_TREASURY_GAIN
 
 const snapshot = (day: string, total: number) => ({
   day,
@@ -12,7 +12,7 @@ const snapshot = (day: string, total: number) => ({
 
 const NOVEMBER = { end: "2026-11-30", start: "2026-11-01" };
 
-describe("balance_read gain", () => {
+describe("treasury_read gain", () => {
   it("measures from the last snapshot before the range to the current balance when the range reaches today", () => {
     const gain = runtimeMcpBalanceGain.compute({
       ...NOVEMBER,
@@ -112,8 +112,8 @@ describe("balance_read gain", () => {
   });
 
   it("rejects malformed or reversed ranges", () => {
-    expect(() => runtimeMcpBalanceGain.resolveRange("2026-11-01", undefined)).toThrow(/gainEnd/);
-    expect(() => runtimeMcpBalanceGain.resolveRange("2026-02-30", "2026-03-01")).toThrow(/gainStart/);
+    expect(() => runtimeMcpBalanceGain.resolveRange("2026-11-01", undefined)).toThrow(/end must be/);
+    expect(() => runtimeMcpBalanceGain.resolveRange("2026-02-30", "2026-03-01")).toThrow(/start must be/);
     expect(() => runtimeMcpBalanceGain.resolveRange("2026-11-30", "2026-11-01")).toThrow(/on or before/);
   });
 });

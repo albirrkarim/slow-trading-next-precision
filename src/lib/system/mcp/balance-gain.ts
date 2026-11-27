@@ -1,6 +1,7 @@
 import type { RuntimeBalanceSnapshot } from "../storage/balance-snapshots";
+import mcpSchema from "./schema";
 
-// PROD:MCP_BALANCE_GAIN
+// PROD:MCP_TREASURY_GAIN
 
 /** Balance change of one account, or of all included accounts, over a UTC date range. */
 export interface RuntimeMcpBalanceGain {
@@ -31,15 +32,13 @@ function roundPct(value: number): number {
 
 /** Validates an inclusive UTC date range given as two YYYY-MM-DD strings. */
 function resolveRange(start: unknown, end: unknown): { start: string; end: string } {
-  for (const [name, value] of [["gainStart", start], ["gainEnd", end]] as const) {
-    const valid =
-      typeof value === "string" &&
-      /^\d{4}-\d{2}-\d{2}$/.test(value) &&
-      new Date(`${value}T00:00:00.000Z`).toISOString().slice(0, 10) === value;
-    if (!valid) throw new Error(`${name} must be a valid UTC date in YYYY-MM-DD format.`);
+  for (const [name, value] of [["start", start], ["end", end]] as const) {
+    if (!mcpSchema.isDay(value)) {
+      throw new Error(`${name} must be a valid UTC date in YYYY-MM-DD format.`);
+    }
   }
   if ((start as string) > (end as string)) {
-    throw new Error("gainStart must be on or before gainEnd.");
+    throw new Error("start must be on or before end.");
   }
   return { end: end as string, start: start as string };
 }

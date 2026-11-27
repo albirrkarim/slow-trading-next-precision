@@ -21,6 +21,7 @@ import { useSnackbar } from "notistack";
 import { useState } from "react";
 
 import SettingsDialogMcpToolPreview, {
+  exposesTool,
   type McpToolCatalogItem,
 } from "../SettingsDialogMcpToolPreview";
 
@@ -73,7 +74,7 @@ export function TokenCard({
     if (!expanded && !visibleSecret && token.secretAvailable) onReveal(token);
     setExpanded((value) => !value);
   };
-  const toolCount = tools.filter((tool) => token.permissions.includes(tool.permission)).length;
+  const toolCount = tools.filter((tool) => exposesTool(token.permissions, tool)).length;
 
   return (
     <Box

@@ -12,13 +12,14 @@ import {
     readLeaf,
     scoreEntries,
 } from "@/lib/dev/backtestPrecision/leaderboards/leaves";
-import backtestMcp from "@/lib/dev/backtestPrecision/mcp";
-import runtimeMcpTools from "@/lib/system/mcp/tools";
+import mcpServer from "@/lib/mcp-server";
 import type { RuntimeMcpAuthenticatedToken } from "@/lib/system/mcp/types";
 import type {
     RuntimeMcpPermission,
     RuntimeMcpTokenRecord,
 } from "@/lib/system/runtime/types";
+
+const runtimeMcpTools = mcpServer.tools;
 
 const TEST_DIR = path.join(
     os.tmpdir(),
@@ -207,7 +208,7 @@ describe("leaderboard scoring", () => {
 
 describe("leaderboard profiles over MCP", () => {
     afterEach(async () => {
-        runtimeMcpTools.resetHandlers();
+        runtimeMcpTools.resetOverrides();
         await fs.remove(TEST_DIR);
     });
     afterAll(async () => {
@@ -215,7 +216,6 @@ describe("leaderboard profiles over MCP", () => {
     });
 
     it("lists, upserts, scores, and deletes profiles through tools", async () => {
-        backtestMcp.register();
 
         const listResult = (await runtimeMcpTools.call({
             arguments: {},

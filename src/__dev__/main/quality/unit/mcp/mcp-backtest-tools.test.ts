@@ -1,11 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import runtimeMcpTools from "@/lib/system/mcp/tools";
+import mcpServer from "@/lib/mcp-server";
 import type { RuntimeMcpAuthenticatedToken } from "@/lib/system/mcp/types";
 import type {
   RuntimeMcpPermission,
   RuntimeMcpTokenRecord,
 } from "@/lib/system/runtime/types";
+
+const runtimeMcpTools = mcpServer.tools;
 
 function authWith(
   permissions: RuntimeMcpPermission[],
@@ -24,7 +26,7 @@ function authWith(
 
 describe("MCP backtest tool gating", () => {
   afterEach(() => {
-    runtimeMcpTools.resetHandlers();
+    runtimeMcpTools.resetOverrides();
   });
 
   it("lists devOnly tools for permitted tokens and hides them without permission", () => {
@@ -55,7 +57,7 @@ describe("MCP backtest tool gating", () => {
 
   it("warns instead of dispatching when dev tooling is disabled", async () => {
     const handler = vi.fn();
-    runtimeMcpTools.registerHandler("backtest_runs_list", handler);
+    runtimeMcpTools.overrideHandler("backtest_runs_list", handler);
 
     const result = await runtimeMcpTools.call({
       arguments: {},
@@ -72,7 +74,7 @@ describe("MCP backtest tool gating", () => {
 
   it("keeps feature_gate tools behind the same dev-only gate", async () => {
     const handler = vi.fn().mockReturnValue({ gates: [] });
-    runtimeMcpTools.registerHandler("feature_gate_list", handler);
+    runtimeMcpTools.overrideHandler("feature_gate_list", handler);
 
     const blocked = await runtimeMcpTools.call({
       arguments: {},
@@ -97,7 +99,7 @@ describe("MCP backtest tool gating", () => {
 
   it("dispatches to the registered handler when dev tooling is enabled", async () => {
     const handler = vi.fn().mockReturnValue({ runs: [], total: 0 });
-    runtimeMcpTools.registerHandler("backtest_runs_list", handler);
+    runtimeMcpTools.overrideHandler("backtest_runs_list", handler);
 
     const result = await runtimeMcpTools.call({
       arguments: {},
@@ -124,7 +126,7 @@ describe("MCP backtest tool gating", () => {
   it("keeps non-dev tools reachable without the dev flag", async () => {
     // balance_read is not devOnly — an external handler still gets invoked.
     const handler = vi.fn().mockReturnValue({ ok: true });
-    runtimeMcpTools.registerHandler("balance_read", handler);
+    runtimeMcpTools.overrideHandler("balance_read", handler);
 
     const result = await runtimeMcpTools.call({
       arguments: {},

@@ -3,6 +3,7 @@ import type { RuntimeConfig } from "../runtime/types";
 import { runtimeLogs, runtimeStorage } from "../storage";
 import type { RuntimeLogs } from "../storage/logs";
 import type { RuntimeMode } from "../storage/runtime";
+import runtimeMcpAccountProfile from "./account-profile";
 
 type MonitoringSection = "config" | "automation" | "logs";
 
@@ -83,7 +84,7 @@ function boundedLogs(
     })),
     safeHaven: logs.safeHaven.slice(0, limit).map((entry) => ({
       id: entry.id,
-      accountId: entry.account,
+      account: entry.account,
       createdAt: iso(entry.createdAt),
       mode: entry.mode,
       previousUSDT: entry.previousUSDT,
@@ -94,7 +95,7 @@ function boundedLogs(
     })),
     withdrawals: logs.withdrawals.slice(0, limit).map((entry) => ({
       id: entry.id,
-      accountId: entry.account,
+      account: entry.account,
       createdAt: iso(entry.createdAt),
       trigger: entry.trigger,
       status: entry.status,
@@ -131,7 +132,7 @@ async function read(
   const issues: Array<{ section: string; code: string; message: string }> = [];
   const effectiveConfigs = sections.has("config")
     ? accounts.map((account) => ({
-        id: account.slug,
+        slug: account.slug,
         config: runtimeAccountConfig.effective(
           catalog.config.management,
           account,
@@ -149,7 +150,7 @@ async function read(
   const logLimit = Math.min(100, Math.max(1, Number(input.logLimit) || 20));
 
   return {
-    schemaVersion: "1.0" as const,
+    schemaVersion: "2.0" as const,
     generatedAt: new Date().toISOString(),
     status: issues.length ? "partial" as const : "complete" as const,
     issues,
@@ -169,16 +170,13 @@ async function read(
       config: {
         shared: cloneJson(catalog.config.management),
         effectiveByAccount: Object.fromEntries(
-          effectiveConfigs.map((item) => [item.id, cloneJson(item.config)]),
+          effectiveConfigs.map((item) => [item.slug, cloneJson(item.config)]),
         ),
       },
     }),
     accounts: accounts.map((account) => ({
-      id: account.slug,
-      name: account.name,
+      ...runtimeMcpAccountProfile.profile(account),
       description: account.description,
-      type: account.type,
-      enabled: account.enabled,
       createdAt: iso(account.createdAt),
       updatedAt: iso(account.updatedAt),
       activeMode,
@@ -199,7 +197,7 @@ async function read(
           })),
           schedules: (catalog.config.runtime.withdrawal?.schedules ?? []).map((schedule) => ({
             id: schedule.id,
-            accountId: schedule.account,
+            account: schedule.account,
             name: schedule.name,
             enabled: schedule.enabled,
             amountUSDT: schedule.amountUSDT,
@@ -217,7 +215,7 @@ async function read(
           autoEnabled: catalog.config.runtime.safeHaven?.autoEnabled ?? false,
           schedules: (catalog.config.runtime.safeHaven?.schedules ?? []).map((schedule) => ({
             id: schedule.id,
-            accountId: null,
+            account: null,
             name: schedule.name,
             enabled: schedule.enabled,
             amountUSDT: schedule.amountUSDT,

@@ -144,10 +144,28 @@ and management notifications. `config.ts` — channel/type registry.
 
 ### `system/mcp/` — the MCP server
 
-`tools.ts` — tool definitions + permission dispatch. `engine-state.ts` —
-live engine introspection. `balance.ts`, `history.ts`, `monitoring.ts`,
-`finance-summary.ts` — read tools. `tokens.ts` — token auth/permissions.
-`identity.ts` — server name/instructions.
+One tool is one `RuntimeMcpTool` object (`types.ts`): name, description,
+required permissions, input schema, handler. Definitions stay thin; the logic
+lives in the module beside them.
+
+| File | Responsibility |
+|---|---|
+| `registry.ts` | The only tool store: `register`, `list` (by token permissions), `catalog`, `call` (permission check, dev gate, argument validation, dispatch). |
+| `schema.ts` | Input-schema builders shared by every tool (`object`, `mode`, `day`) and `validate`. |
+| `tools/` | Tool definitions per family: `balance.ts`, `treasury.ts`, `history.ts`, `monitoring.ts`, `engine-state.ts`. `index.ts` lists them as `systemTools`. |
+| `account-profile.ts` | The account shapes every tool shares: `identity` and `profile`. |
+| `account-scope.ts` | Resolves the requested mode and the accounts included in accounting. |
+| `balance.ts`, `balance-summary.ts` | `balance_read`. |
+| `treasury.ts`, `balance-gain.ts`, `open-positions.ts` | `treasury_read`. |
+| `history.ts`, `history-pagination.ts`, `finance-summary.ts` | `trade_history_read`, `finance_summary`. |
+| `monitoring.ts`, `engine-state.ts` | `monitoring_snapshot_read`, `engine_state_read`. |
+| `tokens.ts`, `identity.ts` | Token auth and permissions; server name and instructions. |
+| `index.ts` | Registers `systemTools` and exports `runtimeMcp`. |
+
+`system/mcp` never imports `dev`. Dev-owned tools are defined beside their
+code (`dev/backtestPrecision/mcp-tools.ts`, `dev/coins/mcp.ts`) and added to
+the registry by the composition root `src/lib/mcp-server.ts`, which is what
+`pages/api/mcp.ts` and `pages/api/system/mcp-tokens.ts` import.
 
 ### Remaining `system/` modules
 
@@ -175,7 +193,7 @@ shared types. `config/` — env helpers. `constants.ts` — shared constants.
 | Path | Responsibility |
 |---|---|
 | `src/instrumentation.ts` | Composition root: registers the notification sender, ensures the catalog, starts the production runtime, IP check, resource monitor. |
-| `src/pages/api/` | HTTP surface. `system/` — dashboard ops (manual passes, state, history, queue, withdraw, mcp-tokens, notification-test, precision-test-case). `market/` — klines, volatility (incl. `removeUsed` reset), funding-rates, initialize. `dev/` — backtest-precision, precision-checker. `mcp.ts` — JSON-RPC endpoint dispatching `runtimeMcp` tools. `pin` — auth. |
+| `src/pages/api/` | HTTP surface. `system/` — dashboard ops (manual passes, state, history, queue, withdraw, mcp-tokens, notification-test, precision-test-case). `market/` — klines, volatility (incl. `removeUsed` reset), funding-rates, initialize. `dev/` — backtest-precision, precision-checker. `mcp.ts` — JSON-RPC transport only; tools come from `src/lib/mcp-server.ts`. `pin` — auth. |
 | `src/app/` | App-router shell: `page.tsx` (dashboard), `dev/`, `pin/`. |
 | `src/components/` | `LiveDashboard/` (panels, navbar, settings), `dev/`, `endpoints/` (client call registry mirroring `/api` paths — never hardcode `/api/` literals), `ui/`, `client/`. |
 | `src/driver/` | Exchange driver facade for pages needing a single exchange handle. |

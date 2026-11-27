@@ -1,6 +1,6 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 
-import { runtimeMcp } from "@/lib/system/mcp";
+import runtimeMcp from "@/lib/mcp-server";
 
 import { systemLog } from "@/lib/system/logging";
 import type { RuntimeMcpPermission } from "@/lib/system/runtime";
