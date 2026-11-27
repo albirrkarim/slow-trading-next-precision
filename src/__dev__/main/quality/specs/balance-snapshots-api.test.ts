@@ -6,9 +6,10 @@ const mocks = vi.hoisted(() => ({
   ensure: vi.fn(async () => ({
     config: {
       accounts: [
-        { enabled: true, slug: "main" },
-        { enabled: false, slug: "paused" },
-        { enabled: true, slug: "second" },
+        { accountingEnabled: true, enabled: true, slug: "main" },
+        // New entries off, still in accounting: its balance history counts.
+        { accountingEnabled: true, enabled: false, slug: "paused" },
+        { accountingEnabled: false, enabled: true, slug: "excluded" },
       ],
     },
     mode: "live" as const,
@@ -37,7 +38,7 @@ describe("balance snapshots API", () => {
     vi.clearAllMocks();
   });
 
-  it("aggregates balance snapshots for enabled accounts only", async () => {
+  it("aggregates balance snapshots for accounts included in accounting", async () => {
     const json = vi.fn();
     const status = vi.fn(() => ({ json }));
     const req = {
@@ -50,7 +51,7 @@ describe("balance snapshots API", () => {
 
     // PROD:MULTI_ACCOUNT_DAILY_BALANCE_SNAPSHOTS
     expect(mocks.readCombined).toHaveBeenCalledWith({
-      accounts: ["main", "second"],
+      accounts: ["main", "paused"],
       mode: "live",
     });
     expect(status).toHaveBeenCalledWith(200);

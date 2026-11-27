@@ -74,7 +74,10 @@ TC: `BOTH:MONTHLY_TRADE_SHARPE`
 
 Each account writes its own live and sandbox UTC-day balance snapshot under
 `prod/accounts/[slug]/`. The Daily PnL Calendar aggregates snapshots,
-starting balances, and closed-trade history for enabled accounts only. For an
+starting balances, and closed-trade history for accounts included in
+accounting (the account's Accounting switch, `accountingEnabled`). The New
+entries switch (`enabled`) does not affect it: an account that stopped opening
+positions keeps its past trades and balance history in the calendar. For an
 account without a snapshot on an observed day, the calendar carries forward
 that account's latest earlier balance; it does not include an account before
 that account's first snapshot.

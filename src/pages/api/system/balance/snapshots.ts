@@ -19,11 +19,13 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       requestedMode === "sandbox" || requestedMode === "live"
         ? requestedMode
         : catalog.mode;
-    const enabledAccounts = catalog.config.accounts
-      .filter((account) => account.enabled)
+    // PROD:MULTI_ACCOUNT_DAILY_BALANCE_SNAPSHOTS — the Accounting switch
+    // decides, not New entries: a paused account keeps its balance history.
+    const countedAccounts = catalog.config.accounts
+      .filter((account) => account.accountingEnabled)
       .map((account) => account.slug);
     const snapshots = await runtimeBalanceSnapshots.readCombined({
-      accounts: enabledAccounts,
+      accounts: countedAccounts,
       mode: resolvedMode,
     });
 

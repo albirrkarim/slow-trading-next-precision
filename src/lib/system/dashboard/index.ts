@@ -308,6 +308,7 @@ function toAccountSummary(params: {
     slug: params.account.slug,
     name: params.account.name ?? params.account.slug,
     enabled: params.account.enabled,
+    accountingEnabled: params.account.accountingEnabled,
     activeMode: params.mode,
     balances: params.balances,
     // Stored balance until applyRealtime reads the exchange.

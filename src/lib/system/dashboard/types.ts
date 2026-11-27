@@ -43,7 +43,10 @@ export interface RuntimeDashboardLiveBalanceFreshness {
 export interface RuntimeDashboardAccountSummary {
   slug: string;
   name: string;
+  /** New entries switch: false stops new positions only. */
   enabled: boolean;
+  /** Accounting switch: whether balance, trades and P&L count in reports. */
+  accountingEnabled: boolean;
   activeMode: RuntimeMode;
   balances: RuntimeDashboardBalances;
   /** Live mode only. */

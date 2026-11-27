@@ -18,25 +18,26 @@ export interface DailyPnlCalendarWrapperProps {
   history: RuntimeHistoryPosition[];
 }
 
-/** Selects the enabled-account history and summed starting balance. */
-export function selectEnabledAccountCalendarInputs(params: {
+/**
+ * Selects the history and summed starting balance of accounts included in
+ * accounting. The New entries switch does not matter: an account that stopped
+ * opening positions keeps its past trades in the calendar.
+ */
+export function selectAccountingCalendarInputs(params: {
   accountSummaries: RuntimeDashboardAccountSummary[];
   history: RuntimeHistoryPosition[];
 }) {
   // PROD:MULTI_ACCOUNT_DAILY_BALANCE_SNAPSHOTS
-  const enabledAccountSlugs = new Set(
-    params.accountSummaries
-      .filter((account) => account.enabled)
-      .map((account) => account.slug),
+  const counted = params.accountSummaries.filter(
+    (account) => account.accountingEnabled,
   );
+  const countedSlugs = new Set(counted.map((account) => account.slug));
 
   return {
     history: params.history.filter((position) =>
-      enabledAccountSlugs.has(position.account),
+      countedSlugs.has(position.account),
     ),
-    startingBalanceUSDT: params.accountSummaries
-      .filter((account) => account.enabled)
-      .reduce(
+    startingBalanceUSDT: counted.reduce(
         (total, account) => total + account.balances.startingBalanceUSDT,
         0,
       ),
@@ -53,13 +54,13 @@ export default function DailyPnlCalendarWrapper({
   const [balanceSnapshots, setBalanceSnapshots] = useState<
     DailyPnlCalendarBalanceSnapshot[] | null
   >(null);
-  const enabledInputs = useMemo(
-    () => selectEnabledAccountCalendarInputs({ accountSummaries, history }),
+  const countedInputs = useMemo(
+    () => selectAccountingCalendarInputs({ accountSummaries, history }),
     [accountSummaries, history],
   );
   const calendarHistory = useMemo(
-    () => enabledInputs.history.map(toDailyPnlCalendarTrade),
-    [enabledInputs.history],
+    () => countedInputs.history.map(toDailyPnlCalendarTrade),
+    [countedInputs.history],
   );
 
   useEffect(() => {
@@ -118,7 +119,7 @@ export default function DailyPnlCalendarWrapper({
     <DailyPnlCalendarDialog
       history={calendarHistory}
       balanceSnapshots={balanceSnapshots}
-      startingBalanceUSDT={enabledInputs.startingBalanceUSDT}
+      startingBalanceUSDT={countedInputs.startingBalanceUSDT}
     />
   );
 }

@@ -50,6 +50,7 @@ export function buildBacktestDashboardState(
           startingBalanceUSDT,
         },
         enabled: account.enabled,
+        accountingEnabled: account.accountingEnabled,
         name: account.name,
         slug: account.slug,
       };

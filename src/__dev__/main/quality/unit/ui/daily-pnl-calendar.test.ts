@@ -7,37 +7,42 @@ import {
   getTradeSharpeColor,
   toDailyPnlCalendarTrade,
 } from "@/components/reports/DailyPnlCalendarDialog";
-import { selectEnabledAccountCalendarInputs } from "@/components/dashboard/positions/DailyPnlCalendarWrapper";
+import { selectAccountingCalendarInputs } from "@/components/dashboard/positions/DailyPnlCalendarWrapper";
 import { createTestPosition } from "../../fixtures/position";
 
 describe("daily pnl calendar", () => {
-  it("uses history and starting balances from enabled accounts only", () => {
+  it("uses history and starting balances from accounts included in accounting", () => {
     const mainPosition = createTestPosition({ account: "main" });
     const pausedPosition = createTestPosition({ account: "paused" });
-    const result = selectEnabledAccountCalendarInputs({
+    const excludedPosition = createTestPosition({ account: "excluded" });
+    const result = selectAccountingCalendarInputs({
       accountSummaries: [
         {
           slug: "main",
           enabled: true,
+          accountingEnabled: true,
           balances: { startingBalanceUSDT: 100 },
         },
         {
-          slug: "second",
-          enabled: true,
+          // New entries off: its past trades still count.
+          slug: "paused",
+          enabled: false,
+          accountingEnabled: true,
           balances: { startingBalanceUSDT: 50 },
         },
         {
-          slug: "paused",
-          enabled: false,
+          slug: "excluded",
+          enabled: true,
+          accountingEnabled: false,
           balances: { startingBalanceUSDT: 500 },
         },
       ] as any,
-      history: [mainPosition, pausedPosition] as any,
+      history: [mainPosition, pausedPosition, excludedPosition] as any,
     });
 
     // PROD:MULTI_ACCOUNT_DAILY_BALANCE_SNAPSHOTS
     expect(result.startingBalanceUSDT).toBe(150);
-    expect(result.history).toEqual([mainPosition]);
+    expect(result.history).toEqual([mainPosition, pausedPosition]);
   });
 
   it("calculates unannualized Sharpe from daily trade returns", () => {

@@ -21,7 +21,7 @@ function account(
   slug: string,
   liveBalance?: RuntimeDashboardAccountSummary["liveBalance"],
 ): RuntimeDashboardAccountSummary {
-  return { activeMode: "live", balances, enabled: true, liveBalance, name: slug, slug };
+  return { accountingEnabled: true, activeMode: "live", balances, enabled: true, liveBalance, name: slug, slug };
 }
 
 function summarize(accounts: RuntimeDashboardAccountSummary[]) {
