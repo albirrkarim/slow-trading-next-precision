@@ -1,4 +1,5 @@
 import type { RuntimeMode } from "../storage/runtime";
+import type { RuntimeMcpBalanceGain } from "./balance-gain";
 import type {
   RuntimeDashboardAccountSummary,
   RuntimeDashboardState,
@@ -26,6 +27,38 @@ export interface RuntimeMcpLiveBalanceFreshness {
   refreshed: boolean;
 }
 
+/** Most positions listed in one open-positions summary; totals always cover all of them. */
+const MAX_LISTED_POSITIONS = 50;
+
+/** One open position inside an open-positions summary. */
+export interface RuntimeMcpOpenPosition {
+  account: string;
+  /** Base symbol, e.g. `SOL`. */
+  symbol: string;
+  direction: "LONG" | "SHORT";
+  marginUsdt: number;
+  /** Fee-aware unrealized net P&L. */
+  unrealizedUsdt: number;
+  /** Fee-aware unlevered net P&L percent of the position; null when not measured yet. */
+  pct: number | null;
+}
+
+/** Open positions of one account, or of every included account, in the read's mode. */
+export interface RuntimeMcpOpenPositionsSummary {
+  count: number;
+  /** Margin committed to them; the same money as `balance.locked`. */
+  marginUsdt: number;
+  /**
+   * Sum of their fee-aware unrealized net P&L. Not part of `totalAsset`:
+   * floating equity is `totalAsset + unrealizedUsdt`.
+   */
+  unrealizedUsdt: number;
+  /** ISO time of the newest monitoring pass behind those P&L figures; null when unknown or none open. */
+  updatedAt: string | null;
+  /** The positions, biggest loss first; at most `MAX_LISTED_POSITIONS`. */
+  positions: RuntimeMcpOpenPosition[];
+}
+
 export interface RuntimeMcpAccountBalanceSummary {
   balance: RuntimeMcpBalance;
   /**
@@ -33,10 +66,16 @@ export interface RuntimeMcpAccountBalanceSummary {
    * open positions are still managed.
    */
   entriesEnabled: boolean;
+  /**
+   * Change of this account's total asset over the requested range; present
+   * only when `gainStart`/`gainEnd` were given, null when it has no baseline.
+   */
+  gain?: RuntimeMcpBalanceGain | null;
   /** Present in live mode only. */
   liveBalance?: RuntimeMcpLiveBalanceFreshness;
   mode: RuntimeMode;
   name: string;
+  openPositions: RuntimeMcpOpenPositionsSummary;
   slug: RuntimeDashboardAccountSummary["slug"];
   /** Operator-written strategy notes of the account; empty when none. */
   strategyNotes: string;
@@ -52,6 +91,11 @@ export interface RuntimeMcpBalanceSummary {
   balance: RuntimeMcpBalance;
   /** Operator-written description of the instance; empty when none. */
   description: string;
+  /**
+   * Summed gain of the accounts that have one; present only when
+   * `gainStart`/`gainEnd` were given.
+   */
+  gain?: RuntimeMcpBalanceGain | null;
   equations: {
     available: string;
     spendable: string;
@@ -61,6 +105,7 @@ export interface RuntimeMcpBalanceSummary {
   instanceName: string;
   meanings: Record<keyof RuntimeMcpBalanceSummary["balance"], string>;
   mode: RuntimeMode;
+  openPositions: RuntimeMcpOpenPositionsSummary;
   source: "live_exchange_with_persisted_fallback" | "sandbox_simulation";
   sourceMeaning: string;
   /** Live mode: slugs of accounts whose balance is the stored fallback, not refreshed this call. */
@@ -84,6 +129,50 @@ function toFreshness(
 
 function roundUsdt(value: number): number {
   return Number((Number.isFinite(value) ? value : 0).toFixed(6));
+}
+
+/** Sums count, margin and unrealized net P&L over open positions. */
+function summarizeOpenPositions(
+  positions: RuntimeDashboardState["openPositions"],
+): RuntimeMcpOpenPositionsSummary {
+  const updatedAt = positions.reduce(
+    (latest, position) =>
+      Math.max(latest, Number(position.lastMonitoringStage?.lastUpdated) || 0),
+    0,
+  );
+
+  const listed = positions
+    .map((position): RuntimeMcpOpenPosition => {
+      const pct = Number(position.pnl?.netPct);
+      return {
+        account: position.account,
+        direction: position.direction === "SHORT" ? "SHORT" : "LONG",
+        marginUsdt: roundUsdt(Number(position.exposure?.marginUsdt) || 0),
+        pct: Number.isFinite(pct) ? Number(pct.toFixed(4)) : null,
+        symbol: String(position.symbol ?? "").toUpperCase(),
+        unrealizedUsdt: roundUsdt(Number(position.pnl?.netUsdt) || 0),
+      };
+    })
+    .sort((left, right) => left.unrealizedUsdt - right.unrealizedUsdt)
+    .slice(0, MAX_LISTED_POSITIONS);
+
+  return {
+    count: positions.length,
+    positions: listed,
+    marginUsdt: roundUsdt(
+      positions.reduce(
+        (total, position) => total + (Number(position.exposure?.marginUsdt) || 0),
+        0,
+      ),
+    ),
+    unrealizedUsdt: roundUsdt(
+      positions.reduce(
+        (total, position) => total + (Number(position.pnl?.netUsdt) || 0),
+        0,
+      ),
+    ),
+    updatedAt: updatedAt > 0 ? new Date(updatedAt).toISOString() : null,
+  };
 }
 
 /** Converts dashboard balance fields into the canonical MCP balance object. */
@@ -113,6 +202,9 @@ function createBalanceSummary(params: {
 }): RuntimeMcpBalanceSummary {
   const balances = params.dashboardState.balances;
   const summaries = params.dashboardState.accountSummaries ?? [];
+  const openPositions = (params.dashboardState.openPositions ?? []).filter(
+    (position) => !position.closed,
+  );
   const notesBySlug = new Map(
     (params.dashboardState.accounts ?? []).map((account) => [
       account.slug,
@@ -127,6 +219,9 @@ function createBalanceSummary(params: {
       liveBalance: toFreshness(account.liveBalance),
       mode: account.activeMode,
       name: account.name,
+      openPositions: summarizeOpenPositions(
+        openPositions.filter((position) => position.account === account.slug),
+      ),
       slug: account.slug,
       strategyNotes: notesBySlug.get(account.slug)?.trim() ?? "",
     })),
@@ -156,6 +251,7 @@ function createBalanceSummary(params: {
         "Available plus locked margin. This is not floating equity and does not add unrealized P&L from open positions.",
     },
     mode: params.mode,
+    openPositions: summarizeOpenPositions(openPositions),
     source:
       params.mode === "live"
         ? "live_exchange_with_persisted_fallback"

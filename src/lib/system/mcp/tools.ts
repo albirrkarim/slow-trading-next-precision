@@ -156,7 +156,7 @@ const toolDefinitions: RuntimeMcpToolDefinition[] = [
   {
     name: "balance_read",
     description:
-      "Read the canonical PRECISION USDT balance across the exchange accounts included in accounting, with an account breakdown. Returns available exchange-free balance, spendable capital, virtual reserve, Safe Haven, locked active-position margin, total asset, formulas, and a plain-language meaning for every field. totalAsset is available plus locked and is not floating equity or unrealized P&L. mode is the balance source of this read; activeMode is the mode the engine is actually trading in, so a live balance can come from an engine that is only simulating trades in sandbox. Also returns the instance description and, per account, strategyNotes and entriesEnabled (false stops new positions only; open positions are still managed).",
+      "Read the canonical PRECISION USDT balance across the exchange accounts included in accounting, with an account breakdown. Returns available exchange-free balance, spendable capital, virtual reserve, Safe Haven, locked active-position margin, total asset, formulas, and a plain-language meaning for every field. totalAsset is available plus locked and is not floating equity or unrealized P&L. mode is the balance source of this read; activeMode is the mode the engine is actually trading in, so a live balance can come from an engine that is only simulating trades in sandbox. Also returns the instance description and, per account, strategyNotes and entriesEnabled (false stops new positions only; open positions are still managed). openPositions (overall and per account) gives the count, committed margin and summed fee-aware unrealized net P&L of positions open in the read's mode, with the time of the newest monitoring pass behind them and the positions themselves (account, symbol, direction, margin, unrealized net P&L and its percent; biggest loss first, at most 50); that P&L is not part of totalAsset. Pass gainStart and gainEnd to also get gain overall and per account: usdt and pct change of total asset from the baseline (last daily snapshot before the range, else the first inside it; startDay says which) to the closing balance (the current balance when the range reaches today, else the last snapshot in it). Snapshots are written daily only for the mode the engine trades in, and deposits or withdrawals are not separated from trading results.",
     permission: "balance.read",
     readOnlyHint: true,
     inputSchema: jsonSchema({
@@ -165,6 +165,16 @@ const toolDefinitions: RuntimeMcpToolDefinition[] = [
         enum: ["active", "live", "sandbox"],
         description:
           "Balance mode. active uses the current app mode; live attempts an exchange refresh; sandbox uses simulated state. Defaults to active.",
+      },
+      gainStart: {
+        type: "string",
+        description:
+          "Optional inclusive UTC start date (YYYY-MM-DD). With gainEnd, adds gain: the total-asset change over the range, overall and per account.",
+      },
+      gainEnd: {
+        type: "string",
+        description:
+          "Optional inclusive UTC end date (YYYY-MM-DD). Required together with gainStart.",
       },
     }),
   },
@@ -627,6 +637,8 @@ async function call(params: {
     // PROD:MCP_BALANCE
     // PROD:MULTI_ACCOUNT_COMBINED_MCP_BALANCE
     return runtimeMcpBalance.read({
+      gainEnd: args.gainEnd,
+      gainStart: args.gainStart,
       instanceName: runtimeMcpIdentity.getAppName(),
       requestedMode: args.mode,
     });

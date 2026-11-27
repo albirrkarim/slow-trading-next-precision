@@ -462,7 +462,45 @@ account `strategyNotes` (the account's Trading notes, empty when none) and
 `entriesEnabled` (the account's New entries switch; `false` stops new
 positions only, open positions are still managed).
 
+The response also summarizes the positions open in the read's `mode`, at the
+top level and per account, as `openPositions`: `count`, `marginUsdt` (the
+margin committed to them, the same money as `balance.locked`),
+`unrealizedUsdt` (the sum of their fee-aware `pnl.netUsdt`), `updatedAt`
+(the newest monitoring pass behind those figures, `null` when unknown or none
+are open) and `positions` (each one's account, symbol, direction, margin,
+unrealized net P&L and unlevered net percent; biggest loss first, at most 50,
+while the totals always cover every open position). Unrealized P&L is not part of `totalAsset`; floating equity is
+`totalAsset + unrealizedUsdt`. Positions of a mode the engine is not trading
+in keep the P&L of their last monitoring pass, which `updatedAt` makes
+visible.
+
 TC: `PROD:MCP_BALANCE`
+
+**MCP balance gain**
+
+`balance_read` accepts an optional inclusive UTC range, `gainStart` and
+`gainEnd` (YYYY-MM-DD, both required together). With it, every account and the
+top level carry `gain`: the change of total asset over the range, read from
+that account's daily balance snapshots of the read's `mode`.
+
+- Baseline: the last snapshot before `gainStart`; for an account whose first
+  snapshot falls inside the range, that first snapshot. `startDay` reports the
+  day actually used.
+- Closing balance: the account's current `totalAsset` when the range reaches
+  today (`endSource: "current_balance"`), otherwise the last snapshot inside
+  the range (`endSource: "snapshot"`).
+- `usdt = endTotal - startTotal`; `pct = usdt / startTotal * 100`, `null` when
+  the baseline is zero.
+- An account without a baseline, or with nothing after it to compare, has
+  `gain: null`.
+- The top-level `gain` sums the start and end totals of the accounts that have
+  a gain, so an account that joins mid-range never reads as profit.
+
+Snapshots are written once per UTC day for the mode the engine trades in, so
+the other mode's baseline can be old; `startDay` makes that visible. Deposits
+and withdrawals are not separated from trading results.
+
+TC: `PROD:MCP_BALANCE_GAIN`
 
 TC: `PROD:MULTI_ACCOUNT_COMBINED_MCP_BALANCE`
 

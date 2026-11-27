@@ -89,6 +89,51 @@ describe("balance_read live freshness", () => {
     ]);
   });
 
+  it("summarizes open positions overall and per account without adding them to total asset", () => {
+    const seenAt = Date.UTC(2026, 10, 27, 10, 0, 0);
+    const position = (slug: string, netUsdt: number, marginUsdt: number, lastUpdated?: number) => ({
+      account: slug,
+      direction: netUsdt < 0 ? "SHORT" : "LONG",
+      symbol: netUsdt < 0 ? "sui" : "SOL",
+      exposure: { marginUsdt },
+      lastMonitoringStage: lastUpdated ? { lastUpdated, reason: "", stage: "standard" } : undefined,
+      pnl: { netPct: netUsdt * 2, netUsdt },
+    });
+    const summary = runtimeMcpBalanceSummary.create({
+      activeMode: "sandbox",
+      dashboardState: {
+        accountSummaries: [account("main"), account("second")],
+        balances,
+        openPositions: [
+          position("main", 1.5, 10, seenAt - 60_000),
+          position("main", -0.4, 15, seenAt),
+          // Already closed rows never count.
+          { ...position("second", 9, 9), closed: { t: seenAt } },
+        ],
+      } as unknown as RuntimeDashboardState,
+      instanceName: "PRECISION",
+      mode: "sandbox",
+    });
+
+    expect(summary.openPositions).toEqual({
+      count: 2,
+      marginUsdt: 25,
+      // Listed biggest loss first.
+      positions: [
+        { account: "main", direction: "SHORT", marginUsdt: 15, pct: -0.8, symbol: "SUI", unrealizedUsdt: -0.4 },
+        { account: "main", direction: "LONG", marginUsdt: 10, pct: 3, symbol: "SOL", unrealizedUsdt: 1.5 },
+      ],
+      unrealizedUsdt: 1.1,
+      updatedAt: "2026-11-27T10:00:00.000Z",
+    });
+    expect(summary.accounts.map((item) => item.openPositions)).toEqual([
+      summary.openPositions,
+      { count: 0, marginUsdt: 0, positions: [], unrealizedUsdt: 0, updatedAt: null },
+    ]);
+    // Unrealized P&L stays out of total asset.
+    expect(summary.balance.totalAsset).toBe(100);
+  });
+
   it("omits freshness for sandbox accounts", () => {
     const summary = summarize([account("main")]);
 
