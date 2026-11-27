@@ -102,6 +102,7 @@ function VPointsResultView({
         <Grid size={{ xs: 12, md: 4, lg: 3 }}>
           <BacktestResultSummary
             accounts={accounts}
+            positions={positions}
             settings={settings}
             summary={summary}
           />

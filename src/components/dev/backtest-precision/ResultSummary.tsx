@@ -29,7 +29,11 @@ import type {
     BacktestRunSummary,
 } from "@/lib/dev/backtestPrecision/backtest/backtest-precision-types";
 
+import type { Position } from "@/lib/system/trading";
+
 import BacktestRiskAnalysis from "./RiskAnalysis";
+import BacktestRiskReward from "./RiskReward";
+import type { LazyArtifact } from "./use-backtest-artifacts";
 
 type ExitReasonSlice = BacktestReasonCount;
 
@@ -131,10 +135,12 @@ function ExitReasonPie(props: { data: ExitReasonSlice[]; title: string }) {
  */
 export default function BacktestResultSummary(props: {
     accounts?: Array<{ name?: string; slug: string }>;
+    /** Lazy closed-trade positions for the Risk reward R distribution. */
+    positions?: LazyArtifact<Position[]>;
     settings?: ConfigDraft | null;
     summary: BacktestRunSummary;
 }) {
-    const { accounts, settings, summary } = props;
+    const { accounts, positions, settings, summary } = props;
     const nameBySlug = useMemo(
         () =>
             new Map(
@@ -384,6 +390,8 @@ export default function BacktestResultSummary(props: {
             </HeaderMetrics>
 
             {settings && <BacktestRiskAnalysis settings={settings} />}
+
+            {positions && <BacktestRiskReward positions={positions} />}
 
             <HeaderMetrics
                 rememberExpand="backtest-precision:exit-reasons"
