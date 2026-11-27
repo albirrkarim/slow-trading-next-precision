@@ -27,13 +27,16 @@ import type {
     TradeMetric,
     TradeOperator,
 } from "./trade-filters";
+import { TradeTableViewSlotContext } from "./TradeTableViewMenu";
 import type { TradeHistoryAccount } from "./types";
 
 /**
  * Trade-history filter bar — account picker, entry-date bounds, and one
  * composable `metric operator value` condition, AND-combined. Raw values
  * persist in localStorage under `storageKey` so reloads and remounts keep
- * them; children receive the filtered history via render prop.
+ * them; children receive the filtered history via render prop. The right
+ * side holds the result count and table actions, including the View menu
+ * of the table rendered below.
  */
 export function TradeHistoryFilters<T extends FilterableTrade>({
     accounts = [],
@@ -66,6 +69,7 @@ export function TradeHistoryFilters<T extends FilterableTrade>({
     );
     const [filterValue, setFilterValue] = useState(storedFilters.value ?? "");
     const { enqueueSnackbar } = useSnackbar();
+    const [viewSlot, setViewSlot] = useState<HTMLElement | null>(null);
     const hasFilters = Boolean(
         filterAccount || filterFromDate || filterToDate || filterValue,
     );
@@ -235,7 +239,25 @@ export function TradeHistoryFilters<T extends FilterableTrade>({
                         </Button>
                     )}
                 </Box>
-                <Box sx={{ alignItems: "center", display: "flex", gap: 0.5 }}>
+                <Box
+                    sx={{
+                        alignItems: "center",
+                        display: "flex",
+                        flexShrink: 0,
+                        gap: 0.5,
+                        justifyContent: "flex-end",
+                    }}
+                >
+                    {hasFilters && (
+                        <Typography
+                            color="text.secondary"
+                            sx={{ mr: 0.5 }}
+                            variant="body2"
+                        >
+                            Showing {filteredHistory.length} of {history.length}{" "}
+                            trades
+                        </Typography>
+                    )}
                     <Tooltip title="Copy the filtered trades' entry feature snapshots as a JSON array">
                         <span>
                             <IconButton
@@ -269,15 +291,12 @@ export function TradeHistoryFilters<T extends FilterableTrade>({
                             </IconButton>
                         </span>
                     </Tooltip>
-                    {hasFilters && (
-                        <Typography color="text.secondary" variant="body2">
-                            Showing {filteredHistory.length} of {history.length}{" "}
-                            trades
-                        </Typography>
-                    )}
+                    <span ref={setViewSlot} />
                 </Box>
             </Box>
-            {children(filteredHistory)}
+            <TradeTableViewSlotContext.Provider value={viewSlot}>
+                {children(filteredHistory)}
+            </TradeTableViewSlotContext.Provider>
         </Box>
     );
 }

@@ -14,7 +14,8 @@ import {
   Typography,
 } from "@mui/material";
 import axios from "axios";
-import { useMemo, useState } from "react";
+import { useContext, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { useSnackbar } from "notistack";
 import format from "@/lib/system/utils/format";
 import type { ExchangeType } from "@/lib/exchange";
@@ -25,9 +26,11 @@ import type { RuntimeDashboardState } from "@/lib/system/dashboard";
 import type { VolatilityPoint } from "@/lib/system/types";
 
 import type { SortKey, TradeHistoryAccount } from "./types";
-import { getEntryMarginUsdt } from "./format";
+import { getEntryMarginUsdt, getHeatRatio } from "./format";
 import { TradeAuditMessage } from "./cells";
 import { TradeTableRow } from "./TradeTableRow";
+import TradeTableViewMenu, { TradeTableViewSlotContext } from "./TradeTableViewMenu";
+import { useTradeTableView } from "./useTradeTableView";
 
 export { TradeAuditMessage };
 
@@ -57,6 +60,9 @@ export function TradesTableSection({
   const [sortKey, setSortKey] = useState<SortKey>("exitTime");
   const [sortDirection, setSortDirection] = useState<"asc" | "desc">("desc");
   const [deletingKey, setDeletingKey] = useState<string | null>(null);
+  const [view, setView] = useTradeTableView();
+  const viewSlot = useContext(TradeTableViewSlotContext);
+  const viewMenu = <TradeTableViewMenu hasNotes={!readOnly} onChange={setView} view={view} />;
   const accountBySlug = useMemo(
     () => new Map(accounts.map((account) => [account.slug, account])),
     [accounts],
@@ -91,6 +97,11 @@ export function TradesTableSection({
           return row.pnl.maxUpUsdt ?? 0;
         case "netProfitUSDT":
           return row.pnl.netUsdt ?? 0;
+        case "heatRatio": {
+          // Finite stand-ins keep ∞ and missing rows sortable.
+          const ratio = getHeatRatio(row);
+          return ratio === undefined ? -1e9 : Math.min(ratio, 1e9);
+        }
         default:
           return 0;
       }
@@ -175,6 +186,11 @@ export function TradesTableSection({
 
   return (
     <Box>
+      {/* Beside the filters when a filter bar hosts it, else above the table. */}
+      {viewSlot === undefined && (
+        <Box sx={{ display: "flex", justifyContent: "flex-end", mb: 1 }}>{viewMenu}</Box>
+      )}
+      {viewSlot && createPortal(viewMenu, viewSlot)}
       <TableContainer>
         <Table
           stickyHeader
@@ -290,6 +306,18 @@ export function TradesTableSection({
                   PnL Final
                 </TableSortLabel>
               </TableCell>
+              {view.heatRatio && (
+                <TableCell width={90} align="right">
+                  <TableSortLabel
+                    active={sortKey === "heatRatio"}
+                    direction={sortKey === "heatRatio" ? sortDirection : "asc"}
+                    onClick={() => handleRequestSort("heatRatio")}
+                    title="PnL Final USD ÷ |Max Down USD| — profit earned per dollar of drawdown the trade took"
+                  >
+                    R
+                  </TableSortLabel>
+                </TableCell>
+              )}
               <TableCell align="right">Detail</TableCell>
             </TableRow>
           </TableHead>
@@ -310,6 +338,7 @@ export function TradesTableSection({
                   readOnly={readOnly}
                   row={row}
                   rowKey={rowKey}
+                  view={view}
                 />
               );
             })}

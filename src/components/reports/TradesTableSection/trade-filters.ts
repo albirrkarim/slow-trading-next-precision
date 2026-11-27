@@ -1,13 +1,15 @@
 import numericFilter from "@/lib/system/utils/numeric-filter";
 import type { NumericFilterOperator } from "@/lib/system/utils/numeric-filter";
 
+import { getHeatRatio } from "./format";
+
 /** Minimal trade shape the filter condition readers rely on. */
 export interface FilterableTrade {
   account: string;
   closed?: { t?: number; vPoint?: { lvl?: number } };
   exposure?: { marginUsdt?: number };
   opened: { t: number; vPoint?: { lvl?: number } };
-  pnl?: { netPct?: number; netUsdt?: number };
+  pnl?: { netPct?: number; netUsdt?: number; maxDownUsdt?: number };
   /** Entry-feature snapshot — read by the copy-features action only. */
   strategy?: { entry?: { feature?: unknown } };
 }
@@ -18,7 +20,8 @@ export type TradeMetric =
   | "holdDays"
   | "marginUsdt"
   | "pnlPct"
-  | "pnlUsdt";
+  | "pnlUsdt"
+  | "heatRatio";
 
 export type TradeOperator = NumericFilterOperator;
 
@@ -80,6 +83,10 @@ export const TRADE_METRICS: Record<
         ? pnl
         : undefined;
     },
+  },
+  heatRatio: {
+    label: "R (PnL / Max Down)",
+    read: getHeatRatio,
   },
 };
 

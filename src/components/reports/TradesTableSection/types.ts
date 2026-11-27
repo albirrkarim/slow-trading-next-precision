@@ -10,7 +10,8 @@ export type SortKey =
   | "maxRunUpPercent"
   | "maxDrawdownUsdt"
   | "maxRunUpUsdt"
-  | "netProfitUSDT";
+  | "netProfitUSDT"
+  | "heatRatio";
 
 export type TradeHistoryAccount = Pick<RuntimeAccountConfig, "name" | "slug"> & {
   trading?: Pick<RuntimeAccountConfig["trading"], "notes">;

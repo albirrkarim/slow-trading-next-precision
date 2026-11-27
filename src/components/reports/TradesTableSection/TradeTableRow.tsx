@@ -30,10 +30,12 @@ import type { VolatilityPoint } from "@/lib/system/types";
 
 import type { TradeHistoryAccount } from "./types";
 import {
+  formatHeatRatio,
   formatPercent,
   formatTradeTime,
   formatUsdt,
   getEntryMarginUsdt,
+  getHeatRatio,
 } from "./format";
 import {
   DRAWDOWN_COLOR_RANGES,
@@ -44,6 +46,7 @@ import {
 import { FeatureCell, MetricTooltip, TradeAuditMessage } from "./cells";
 import TradeChartDialog from "./TradeChartDialog";
 import TradeFeaturePreview from "./TradeFeaturePreview";
+import type { TradeTableView } from "./useTradeTableView";
 
 export function TradeTableRow({
   accountBySlug,
@@ -57,6 +60,7 @@ export function TradeTableRow({
   readOnly,
   row,
   rowKey,
+  view,
 }: {
   accountBySlug: Map<string, TradeHistoryAccount>;
   deletingKey: string | null;
@@ -72,6 +76,7 @@ export function TradeTableRow({
   readOnly: boolean;
   row: ReportRow;
   rowKey: string;
+  view: TradeTableView;
 }) {
   const holdMs =
     (row.closed?.t ?? 0) - row.opened.t;
@@ -79,6 +84,7 @@ export function TradeTableRow({
   const pnlPercent = row.pnl.netPct ?? 0;
   const pnlUsdt = row.pnl.netUsdt ?? 0;
   const entryMarginUsdt = getEntryMarginUsdt(row);
+  const heatRatio = getHeatRatio(row);
   const lastMonitoringStage = row.lastMonitoringStage;
   const account = accountBySlug.get(row.account);
   const accountName = account?.name.trim() || row.account;
@@ -204,11 +210,13 @@ export function TradeTableRow({
             items={buildHistoryPositionLevelSequence(row)}
             showTargetAlert={false}
           />
-          <TradeFeaturePreview
-            entryTimeMs={row.opened.t}
-            feature={row.strategy.entry.feature}
-            symbol={row.symbol}
-          />
+          {view.feature && (
+            <TradeFeaturePreview
+              entryTimeMs={row.opened.t}
+              feature={row.strategy.entry.feature}
+              symbol={row.symbol}
+            />
+          )}
         </Box>
       </TableCell>
       <TableCell>
@@ -218,16 +226,20 @@ export function TradeTableRow({
             timeMs: row.opened.t,
           })}
         </Typography>
-        <Typography variant="body2" color="text.secondary" gutterBottom>
-          {row.exposure.averageEntryPrice ? `$${row.exposure.averageEntryPrice.toFixed(6)}` : "—"}
-        </Typography>
+        {view.price && (
+          <Typography variant="body2" color="text.secondary" gutterBottom>
+            {row.exposure.averageEntryPrice ? `$${row.exposure.averageEntryPrice.toFixed(6)}` : "—"}
+          </Typography>
+        )}
         <Typography variant="body2" gutterBottom>
           {positionData.entry.label(row)}
         </Typography>
-        <TradeAuditMessage message={row.opened.message} />
-        <Typography variant="body2" color="text.secondary">
-          {row.opened.vPoint?.id}
-        </Typography>
+        {view.messages && <TradeAuditMessage message={row.opened.message} />}
+        {view.vPointId && (
+          <Typography variant="body2" color="text.secondary">
+            {row.opened.vPoint?.id}
+          </Typography>
+        )}
       </TableCell>
       <TableCell align="right">
         <MetricTooltip title="Entry margin assigned to the position in USDT.">
@@ -249,20 +261,24 @@ export function TradeTableRow({
             timeMs: row.closed?.t,
           })}
         </Typography>
-        <Typography variant="body2" color="text.secondary" gutterBottom>
-          {row.closed?.price ? `$${row.closed?.price.toFixed(6)}` : "—"}
-        </Typography>
+        {view.price && (
+          <Typography variant="body2" color="text.secondary" gutterBottom>
+            {row.closed?.price ? `$${row.closed?.price.toFixed(6)}` : "—"}
+          </Typography>
+        )}
 
         <Typography variant="body2" color="text.secondary">
           {positionData.close.label(row)}
         </Typography>
-        <TradeAuditMessage message={row.closed?.message} />
+        {view.messages && <TradeAuditMessage message={row.closed?.message} />}
 
-        <Typography variant="body2" color="text.secondary">
-          {row.closed?.vPoint?.id}
-        </Typography>
+        {view.vPointId && (
+          <Typography variant="body2" color="text.secondary">
+            {row.closed?.vPoint?.id}
+          </Typography>
+        )}
 
-        {!readOnly && (
+        {!readOnly && view.notes && (
           <TradeHistoryNotesField
             mode={mode}
             onHistoryChange={onHistoryChange}
@@ -364,6 +380,21 @@ export function TradeTableRow({
           </Typography>
         </MetricTooltip>
       </TableCell>
+      {view.heatRatio && (
+        <TableCell align="right">
+          <MetricTooltip title="position.pnl.netUsdt ÷ |position.pnl.maxDownUsdt|. Profit earned per dollar of drawdown the trade took. Losers that close at their worst point read about −1R; ∞ means the trade never dipped.">
+            <RangedValueText
+              component="span"
+              fallbackColor={heatRatio === Infinity ? "success.main" : "text.secondary"}
+              formatValue={formatHeatRatio}
+              ranges={PROFIT_LOSS_COLOR_RANGES}
+              sx={{ cursor: "help" }}
+              value={heatRatio}
+              variant="body1"
+            />
+          </MetricTooltip>
+        </TableCell>
+      )}
       <TableCell align="right">
         {!readOnly && (
           <IconButton
