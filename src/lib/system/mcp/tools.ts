@@ -156,7 +156,7 @@ const toolDefinitions: RuntimeMcpToolDefinition[] = [
   {
     name: "balance_read",
     description:
-      "Read the canonical PRECISION USDT balance across the exchange accounts included in accounting, with an account breakdown. Returns available exchange-free balance, spendable capital, virtual reserve, Safe Haven, locked active-position margin, total asset, formulas, and a plain-language meaning for every field. totalAsset is available plus locked and is not floating equity or unrealized P&L.",
+      "Read the canonical PRECISION USDT balance across the exchange accounts included in accounting, with an account breakdown. Returns available exchange-free balance, spendable capital, virtual reserve, Safe Haven, locked active-position margin, total asset, formulas, and a plain-language meaning for every field. totalAsset is available plus locked and is not floating equity or unrealized P&L. mode is the balance source of this read; activeMode is the mode the engine is actually trading in, so a live balance can come from an engine that is only simulating trades in sandbox. Also returns the instance description and, per account, strategyNotes and entriesEnabled (false stops new positions only; open positions are still managed).",
     permission: "balance.read",
     readOnlyHint: true,
     inputSchema: jsonSchema({

@@ -28,17 +28,30 @@ export interface RuntimeMcpLiveBalanceFreshness {
 
 export interface RuntimeMcpAccountBalanceSummary {
   balance: RuntimeMcpBalance;
+  /**
+   * The account's "New entries" switch: false stops new positions only —
+   * open positions are still managed.
+   */
+  entriesEnabled: boolean;
   /** Present in live mode only. */
   liveBalance?: RuntimeMcpLiveBalanceFreshness;
   mode: RuntimeMode;
   name: string;
   slug: RuntimeDashboardAccountSummary["slug"];
+  /** Operator-written strategy notes of the account; empty when none. */
+  strategyNotes: string;
 }
 
 export interface RuntimeMcpBalanceSummary {
   accounts: RuntimeMcpAccountBalanceSummary[];
+  /**
+   * Mode the engine is trading in right now. `mode` is only the balance
+   * source of this read, so a live balance can come from a sandbox engine.
+   */
   activeMode: RuntimeMode;
   balance: RuntimeMcpBalance;
+  /** Operator-written description of the instance; empty when none. */
+  description: string;
   equations: {
     available: string;
     spendable: string;
@@ -100,17 +113,26 @@ function createBalanceSummary(params: {
 }): RuntimeMcpBalanceSummary {
   const balances = params.dashboardState.balances;
   const summaries = params.dashboardState.accountSummaries ?? [];
+  const notesBySlug = new Map(
+    (params.dashboardState.accounts ?? []).map((account) => [
+      account.slug,
+      account.trading?.notes ?? "",
+    ]),
+  );
 
   return {
     accounts: summaries.map((account) => ({
       balance: createBalance(account.balances),
+      entriesEnabled: account.enabled,
       liveBalance: toFreshness(account.liveBalance),
       mode: account.activeMode,
       name: account.name,
       slug: account.slug,
+      strategyNotes: notesBySlug.get(account.slug)?.trim() ?? "",
     })),
     activeMode: params.activeMode,
     balance: createBalance(balances),
+    description: params.dashboardState.config?.description?.trim() ?? "",
     equations: {
       available: "available = spendable + reserved + safeHaven",
       spendable: "spendable = max(0, available - reserved - safeHaven)",

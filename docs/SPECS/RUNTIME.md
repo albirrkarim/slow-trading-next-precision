@@ -454,6 +454,14 @@ to persisted state when the exchange read fails. Sandbox mode uses simulated
 state. The MCP `totalAsset` remains `available + locked`; it is not floating
 equity and does not include unrealized P&L.
 
+`mode` is the balance source of the read. `activeMode` is the mode the engine
+is trading in, so a consumer can tell a live balance read from an engine that
+is only simulating trades in sandbox. The response also carries context a
+treasury view needs without a second tool: the instance `description`, and per
+account `strategyNotes` (the account's Trading notes, empty when none) and
+`entriesEnabled` (the account's New entries switch; `false` stops new
+positions only, open positions are still managed).
+
 TC: `PROD:MCP_BALANCE`
 
 TC: `PROD:MULTI_ACCOUNT_COMBINED_MCP_BALANCE`

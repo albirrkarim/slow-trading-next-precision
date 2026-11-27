@@ -58,6 +58,37 @@ describe("balance_read live freshness", () => {
     expect(summary.staleAccounts).toEqual(["second", "third"]);
   });
 
+  it("carries the engine mode, description, strategy notes and the new-entries switch", () => {
+    const summary = runtimeMcpBalanceSummary.create({
+      activeMode: "sandbox",
+      dashboardState: {
+        accountSummaries: [
+          account("main"),
+          { ...account("second"), enabled: false },
+        ],
+        accounts: [
+          { slug: "main", trading: { notes: "  Level 1-3\nMax loss $20 " } },
+          { slug: "second", trading: {} },
+        ],
+        balances,
+        config: { description: " Small bullet, high rate. " },
+      } as unknown as RuntimeDashboardState,
+      instanceName: "PRECISION",
+      mode: "live",
+    });
+
+    // A live balance read from an engine that only trades in sandbox.
+    expect(summary.mode).toBe("live");
+    expect(summary.activeMode).toBe("sandbox");
+    expect(summary.description).toBe("Small bullet, high rate.");
+    expect(
+      summary.accounts.map((item) => [item.slug, item.entriesEnabled, item.strategyNotes]),
+    ).toEqual([
+      ["main", true, "Level 1-3\nMax loss $20"],
+      ["second", false, ""],
+    ]);
+  });
+
   it("omits freshness for sandbox accounts", () => {
     const summary = summarize([account("main")]);
 
