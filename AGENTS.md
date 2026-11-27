@@ -8,6 +8,16 @@ These instructions apply to the whole repository.
 - Read the relevant TypeScript JSDoc/type comments before changing a model, config, API, storage shape, exchange adapter, trading executor, or dashboard component.
 - Check both backtest and production/live flows before deciding where a behavior belongs.
 
+## Branches
+
+- `development` is the working branch. Commit day-to-day work here.
+- `main` is the release branch. It only moves by fast-forwarding to
+  `development`, so history stays linear with no merge commits. Do not commit
+  directly to `main`.
+- Never force-push or rewrite history on either branch.
+- Deployment builds with `npm run build:railway`; the branch Railway deploys
+  from is set in Railway, not in this repo.
+
 ## Coding Style
 
 - Prefer grouped APIs over scattered exported functions.
