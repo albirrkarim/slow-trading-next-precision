@@ -471,7 +471,7 @@ async function build(
 
     for (const rawSymbol of context.state.config.management.symbols) {
       const symbol = String(rawSymbol).trim().toUpperCase();
-      if (!symbol || symbol === "BTC") continue;
+      if (!symbol) continue;
 
       const point = context.state.vPointsMap[symbol]?.at(-1);
       const base = {

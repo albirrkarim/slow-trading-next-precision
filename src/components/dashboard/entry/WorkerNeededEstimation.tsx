@@ -329,6 +329,7 @@ function WorkerNeededEstimationContent({
       entrySignals: entrySequenceCandidates.build({
         minEntryAbsLevel: config.minEntryAbsLevel,
         maxEntryAbsLevel: config.maxEntryAbsLevel,
+        symbols: config.symbols,
         volatilityMap: rangedVolatilityMap,
       }),
       legsPerWorker: legs,

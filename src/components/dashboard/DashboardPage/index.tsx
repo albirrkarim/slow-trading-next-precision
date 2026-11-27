@@ -175,6 +175,7 @@ export default function DynamicTradeHistoryPage({
           dashboardState.config.maxEntryAbsLevel
         }
         startTime={config.startTime}
+        symbols={dashboardState.config.symbols}
         volatilityMap={volatilityMap}
       />
 

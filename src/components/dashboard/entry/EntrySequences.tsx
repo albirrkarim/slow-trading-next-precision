@@ -21,12 +21,15 @@ export default function EntrySequenceMetrics({
     minEntryAbsLevel,
     maxEntryAbsLevel,
     startTime,
+    symbols,
     volatilityMap,
 }: {
     endTime?: number;
     minEntryAbsLevel?: number;
     maxEntryAbsLevel?: number;
     startTime?: number;
+    /** Configured coins — BTC counts only when listed. */
+    symbols?: string[];
     volatilityMap: Record<string, VolatilityPoint[]>;
 }) {
     return (
@@ -48,6 +51,7 @@ export default function EntrySequenceMetrics({
                             minEntryAbsLevel={minEntryAbsLevel}
                             maxEntryAbsLevel={maxEntryAbsLevel}
                             startTime={startTime}
+                            symbols={symbols}
                             volatilityMap={volatilityMap}
                         />
                     )}
@@ -62,12 +66,15 @@ function EntrySequenceMetricsContent({
     minEntryAbsLevel,
     maxEntryAbsLevel,
     startTime,
+    symbols,
     volatilityMap,
 }: {
     endTime?: number;
     minEntryAbsLevel?: number;
     maxEntryAbsLevel?: number;
     startTime?: number;
+    /** Configured coins — BTC counts only when listed. */
+    symbols?: string[];
     volatilityMap: Record<string, VolatilityPoint[]>;
 }) {
     const resolvedMinEntryAbsLevel =
@@ -83,6 +90,7 @@ function EntrySequenceMetricsContent({
         const entrySignals = entrySequenceCandidates.build({
             minEntryAbsLevel,
             maxEntryAbsLevel,
+            symbols,
             volatilityMap: rangedVolatilityMap,
         });
 
@@ -97,7 +105,7 @@ function EntrySequenceMetricsContent({
                     volatilityMap: rangedVolatilityMap,
                 }),
         };
-    }, [endTime, minEntryAbsLevel, maxEntryAbsLevel, startTime, volatilityMap]);
+    }, [endTime, minEntryAbsLevel, maxEntryAbsLevel, startTime, symbols, volatilityMap]);
     const chartData = useMemo(
         () =>
             entrySequenceCounts

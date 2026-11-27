@@ -39,6 +39,16 @@ describe("dashboard entry-sequence candidates", () => {
         .map((candidate) => candidate.lvl),
     ).toEqual([3]);
 
+    // BOTH:TRADE_BTC_WHEN_CONFIGURED — BTC counts once Symbols lists it.
+    expect(
+      entrySequenceCandidates
+        .build({ minEntryAbsLevel: 3, symbols: ["SOL", "btc"], volatilityMap })
+        .map((candidate) => [candidate.symbol, candidate.lvl]),
+    ).toEqual([
+      ["BTC", 4],
+      ["SOL", 3],
+    ]);
+
     expect(
       entrySequenceCandidates
         .build({ minEntryAbsLevel: 2, maxEntryAbsLevel: 2, volatilityMap })

@@ -33,7 +33,7 @@ function scanSignals(context: RuntimeContext): Map<string, HumanSignal> {
   const signals = new Map<string, HumanSignal>();
   const configured = context.state.config.management.symbols.map(autoRemove.symbol.normalize);
   for (const symbol of configured) {
-    if (!symbol || symbol === "BTC") continue;
+    if (!symbol) continue;
     const reading = humanSignal.read(
       context.state.features,
       symbol,

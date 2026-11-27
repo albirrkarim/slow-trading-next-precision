@@ -84,6 +84,7 @@ export function useVolatilityRows({
           dashboardState.config.minEntryAbsLevel,
         maxEntryAbsLevel:
           dashboardState.config.maxEntryAbsLevel,
+        symbols: dashboardState.config.symbols,
         volatilityMap,
       }),
       volatilityMap,
@@ -143,6 +144,7 @@ export function useVolatilityRows({
     dashboardState.config.maxEntryBased24HourVolPct,
     dashboardState.config.minEntryAbsLevel,
     dashboardState.config.maxEntryAbsLevel,
+    dashboardState.config.symbols,
     fundingRateBySymbol,
     marketCapFetchedAtBySymbol,
     marketCapUSDBySymbol,

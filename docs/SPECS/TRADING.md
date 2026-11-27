@@ -416,6 +416,23 @@ so if we have 1 active position on BTCUSDT, we cant entry another position on th
 
 TC: `BOTH:ONLY_ONE_ACTIVE_POSITION_PER_COIN`
 
+### B.3.2.1 BTC is traded only when it is listed in Symbols
+
+BTC is always synced as market context (black-swan checks, feature
+snapshots, BTC correlation) even when `management.symbols` does not list it.
+Context alone never produces a BTC entry.
+
+When the operator lists `BTC` in `management.symbols`, BTC is a normal traded
+coin: its volatility points produce entry candidates under the same rules as
+every other configured coin (level bounds, used-point check, auto-remove
+rules, capacity, feature gates), and it appears in Entry Decisions and the
+dashboard entry estimates. Removing it from Symbols makes it context-only
+again; an open BTC position stays managed like any removed coin's position.
+
+Production, sandbox, and backtest apply the same rule.
+
+TC: `BOTH:TRADE_BTC_WHEN_CONFIGURED`
+
 ### B.3.3 It should entry only on unused volatility point.
 
 it entry on vPoint.id = "1ef" then it exit. but the system is entry again because it is still forming the same entry signal, because it does not create the next volatility point yet.

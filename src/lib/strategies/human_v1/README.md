@@ -7,7 +7,8 @@ EMA 200 · 4h) and one or more Supertrends (tuned on 12×3, 10×1, 11×2 · 4h).
 
 ## Entry — `BOTH:HUMAN_V1_ENTRY`
 
-Per configured coin (BTC excluded), each capture pass reads the first EMA
+Per configured coin (BTC included when it is listed in Symbols), each capture
+pass reads the first EMA
 and every Supertrend from
 `state.features.coins[coin].ind`. A coin has a setup when:
 

@@ -146,10 +146,6 @@ function evaluateRecommendations(
       continue;
     }
 
-    if (symbol === "BTC") {
-      continue;
-    }
-
     // BOTH:AUTO_REMOVE_COIN_ABOVE_SOME_ABS_LEVEL — the management cycle
     // retires a coin whose latest vPoint reaches this level, so a signal at
     // or above it must not become a new entry.
@@ -229,6 +225,9 @@ async function findDecisions(
       if (!symbol) continue;
       // BOTH:AUTO_REMOVE_CONFIGURED_SYMBOL_GUARD — a coin the management
       // cycle removed from the configured list cannot produce new entries.
+      // BOTH:TRADE_BTC_WHEN_CONFIGURED — BTC is always synced as market
+      // context, so it reaches here unlisted too: it trades only when the
+      // operator put it in Symbols.
       if (!configuredSymbols.has(symbol)) continue;
       if (
         config.management.tradingMode === TradingMode.SPOT &&

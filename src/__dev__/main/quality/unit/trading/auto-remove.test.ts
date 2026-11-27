@@ -606,6 +606,34 @@ describe("entry.findDecisions auto-remove guards", () => {
     expect(decisions.map((decision) => decision.symbol)).toEqual(["SUI"]);
   });
 
+  it("trades BTC only when it is listed in Symbols", async () => {
+    // BOTH:TRADE_BTC_WHEN_CONFIGURED — BTC is always synced as market
+    // context, so its vPoints exist whether or not the operator listed it.
+    const market = {
+      markPriceMap: {
+        BTC: { lastUpdated: NOW, price: 3 },
+        SUI: { lastUpdated: NOW, price: 3 },
+      },
+      vPointsMap: {
+        BTC: [vpoint({ id: "btc", lvl: -3, p: 3 })],
+        SUI: [vpoint({ lvl: -3, p: 3 })],
+      },
+    };
+
+    const contextOnly = await entry.findDecisions(
+      entryContext({ ...market, symbols: ["SUI"] }),
+    );
+    expect(contextOnly.map((decision) => decision.symbol)).toEqual(["SUI"]);
+
+    const traded = await entry.findDecisions(
+      entryContext({ ...market, symbols: ["SUI", "BTC"] }),
+    );
+    expect(traded.map((decision) => decision.symbol).sort()).toEqual([
+      "BTC",
+      "SUI",
+    ]);
+  });
+
   it("skips signals at or above the auto-removal absolute level", async () => {
     // BOTH:AUTO_REMOVE_COIN_ABOVE_SOME_ABS_LEVEL — the point stays unused.
     const context = entryContext({

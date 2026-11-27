@@ -725,9 +725,10 @@ or blocked, followed by the same
 server-generated reason used by the entry decision flow. The browser does not
 reimplement or translate decision reasons.
 
-Diagnostics distinguish an already-used vPoint, BTC context exclusion, and
+Diagnostics distinguish an already-used vPoint and
 every qualifying ready candidate without requiring Speed timing or BTC price
-normalization. Shared
+normalization. BTC gets a row only when it is listed in Symbols
+(`BOTH:TRADE_BTC_WHEN_CONFIGURED`). Shared
 pre-execution checks take precedence for a
 disabled runner or auto-entry setting, an existing open position, Spot SHORT
 restriction, live symbol auto-removal at its configured absolute level,
