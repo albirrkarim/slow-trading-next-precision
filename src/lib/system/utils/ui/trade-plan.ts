@@ -39,6 +39,23 @@ export interface TradePlan {
   info?: string;
   /** Icon buttons drawn after the entry label. */
   actions?: TradePlanAction[];
+  /**
+   * The size behind the drawing (an open position or an armed entry). With
+   * it, the TP and SL labels show the net USDT result of closing there.
+   */
+  size?: TradePlanSize;
+}
+
+/** What a drawing's money figures are computed from. */
+export interface TradePlanSize {
+  /** Coins held. */
+  quantity: number;
+  /** Price the result is measured from: the average entry. */
+  entry: number;
+  /** Entry fee already paid (or expected), USDT. */
+  entryFeeUsdt: number;
+  /** Exit fee as a fraction of the closing notional. */
+  feeRate: number;
 }
 
 /**
@@ -105,6 +122,18 @@ function create({
 /** Signed move from entry to `price` in the plan's favor, percent. */
 function pct(plan: TradePlan, price: number): number {
   return ((price - plan.entry) / plan.entry) * 100 * sign(plan.side);
+}
+
+/**
+ * Net USDT result of closing the whole size at `price`: the price move on
+ * the quantity, less the entry fee and the exit fee. Undefined for a
+ * drawing without a size.
+ */
+function resultUsdt(plan: Pick<TradePlan, "side" | "size">, price: number): number | undefined {
+  const { size } = plan;
+  if (!size || !(size.quantity > 0)) return undefined;
+  const gross = (price - size.entry) * size.quantity * sign(plan.side);
+  return gross - size.entryFeeUsdt - price * size.quantity * size.feeRate;
 }
 
 /** Reward-to-risk of reaching `price`; undefined while the SL sits on the wrong side. */
@@ -315,6 +344,7 @@ const tradePlan = {
   pct,
   positionPlanId,
   removeTp,
+  resultUsdt,
   rr,
   sanitize,
 } as const;

@@ -25,7 +25,8 @@ function position(plan?: RuntimeHistoryPosition["strategy"]["plan"]): RuntimeHis
   return {
     account: "1",
     direction: "SHORT",
-    exposure: { averageEntryPrice: 70, leverage: 4, marginUsdt: 9.96, notionalUsdt: 39.84, quantity: 0.57 },
+    exposure: { averageEntryPrice: 70, leverage: 4, marginUsdt: 9.96, notionalUsdt: 40, quantity: 0.5 },
+    fees: { entryUsdt: 0.02 },
     opened: { price: 70, t: NOW - 2 * HOUR },
     pnl: { netPct: -0.84, netUsdt: -0.34 },
     strategy: { averaging: { steps: [] }, ...(plan ? { plan } : {}) },
@@ -60,6 +61,13 @@ describe("position drawings on /live", () => {
       sl: 71,
       tp: [68.5],
     });
+
+    // TP and SL say what closing there nets: the move on the quantity, less the entry and exit fees.
+    expect(plan.size).toEqual({ entry: 70, entryFeeUsdt: 0.02, feeRate: 0.0005, quantity: 0.5 });
+    expect(tradePlan.resultUsdt(plan, 68.5)).toBeCloseTo(0.75 - 0.02 - 68.5 * 0.5 * 0.0005);
+    expect(tradePlan.resultUsdt(plan, 71)).toBeCloseTo(-0.5 - 0.02 - 71 * 0.5 * 0.0005);
+    // A plain drawing has no size, so no money figure.
+    expect(tradePlan.resultUsdt({ side: "SHORT" }, 68.5)).toBeUndefined();
 
     // A position without a plan is still drawn, as its entry line, so it can be acted on.
     const bare = setup(position()).hook.result.current.plans[0];

@@ -57,6 +57,10 @@ const prod = {
   get alerts() {
     return `${prodDir()}/alerts.json`;
   },
+  /** The operator's /live drawings (trade plans and measurements), per coin. */
+  get liveDrawings() {
+    return `${prodDir()}/live-drawings.json`;
+  },
   /** Manual positions armed on /live, waiting for their price and time. */
   get pendingEntries() {
     return `${prodDir()}/pending-entries.json`;

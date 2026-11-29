@@ -26,6 +26,16 @@ by trading cycles.
 
 TC: `PROD:INSTANCE_IP_STORAGE`
 
+The operator's `/live` drawings are stored in `prod/live-drawings.json` as
+compact JSON, keyed by base symbol:
+`{ "SOL": { "plans": TradePlan[], "measures": [{ "id", "a": { "t", "price" }, "b": { "t", "price" } }] } }`.
+Only a plan's stored fields are kept (`id`, `side`, `t`, `end`, `entry`,
+`sl`, `tp`); a coin without drawings is removed; at most 100 plans and 100
+measurements are kept per coin. The file is not mode-specific: sandbox and
+live show the same drawings.
+
+TC: `PROD:LIVE_DRAWINGS`
+
 TC: `PROD:NAVBAR_INSTANCE_IP_COPY`
 
 ## C.2 History Independence

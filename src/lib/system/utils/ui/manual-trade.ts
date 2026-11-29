@@ -103,6 +103,6 @@ function estimate(input: ManualTradeInput): ManualTradeEstimate | undefined {
   };
 }
 
-const manualTrade = { estimate, resultAt } as const;
+const manualTrade = { defaultFeeRate: DEFAULT_FEE_RATE, estimate, resultAt } as const;
 
 export default manualTrade;

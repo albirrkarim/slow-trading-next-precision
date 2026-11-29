@@ -1181,6 +1181,25 @@ TC: `BOTH:MANUAL_POSITION_PLAN_ONLY`
 - After entry, each of the coin's open positions is a drawing on the chart
   (B.5.7); there is no separate list of positions.
 - A chip in the page header shows the engine mode (Sandbox or LIVE).
+- Each chart has a **Measure** tool. A first click and a second click draw
+  a box between two points, labelled with the price change, its percent of
+  the first price, and the bars and time between them (time snaps to bars;
+  green for a rise, red for a drop).
+  - From the toolbar button, the measurement is saved with the coin's
+    drawings. Clicking it selects it: its two ends and the whole box can be
+    dragged, and its delete button or the Delete key removes it.
+  - Shift+click measures at any time without saving; the next click on the
+    chart or Esc clears it.
+- **Drawings are saved on the server.** The coin's trade plans (Long/Short)
+  and saved measurements are stored per coin in `prod/live-drawings.json`
+  (`GET`/`PUT /api/system/drawings`), so every browser and device shows the
+  same ones; charts of the same coin share them. Signed out, they are kept
+  in the browser instead. The first time `/live` loads signed in, drawings
+  the browser kept are moved to the server: drawings the server already has
+  (same id) keep the server's version, and the browser's copy is cleared
+  once the server holds it. Edits are saved shortly after the last change;
+  the page takes the server's latest copy again when its window regains
+  focus. Drawings are visual only and never reach the engine.
 - On the dashboard's open positions, a manual position carries a **Manual**
   chip beside its account; an automatic one has none.
 
@@ -1255,11 +1274,19 @@ TC: `PROD:PENDING_ENTRY`
 
 Every open position of the charted coin is drawn on the chart, manual or
 automatic. The box runs from the open to the plan's timeout, or to the
-newest candle when it has none, with the entry line at the fill price and
-the plan's TP and SL when it has them. A position without a plan is drawn
+newest candle when it has none, with the entry line at the average entry
+price and the plan's TP and SL when it has them. A position without a plan is drawn
 as its entry line alone.
 
-The label on the entry line shows the side, fill price, account, margin ×
+The TP and SL labels show, after the price and percent, the net USDT result
+of closing the whole position there: the move from the average entry on the
+quantity held, less the entry fee paid and the exit fee at the position's
+own fee rate. The box's entry line and its percentages are measured from the
+average entry, so they follow the position after averaging. An armed entry
+(B.5.6) shows the same figures, sized as if it fills at its entry line with
+the usual taker fee. A plain drawing has no size and shows none.
+
+The label on the entry line shows the side, average entry, account, margin ×
 leverage, PnL as of the engine's last monitoring pass, the time left to the
 timeout, and whether it closes on the next volatility point. A label is kept
 inside the visible chart while any part of its box is in view. Four buttons

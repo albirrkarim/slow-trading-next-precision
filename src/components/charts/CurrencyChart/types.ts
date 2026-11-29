@@ -1,5 +1,6 @@
 import type { Marker } from "@/lib/system/utils/ui/chart-markers";
 import type { Position } from "@/lib/system/trading";
+import type { ChartMeasure } from "@/lib/system/utils/ui/live-drawings";
 import type { TradePlan, TradePlanAction, TradePlanPoint } from "@/lib/system/utils/ui/trade-plan";
 
 export type TrajectoryPoint = {
@@ -155,4 +156,12 @@ export interface ChartProps {
     onPlaceTradePlan?: (point: TradePlanPoint, stepMs: number) => void;
     /** A drawing's icon button (edit, close) was clicked. */
     onTradePlanAction?: (plan: TradePlan, action: TradePlanAction) => void;
+    /** Measure mode: the next click starts a measurement (Shift+click works at any time). */
+    measuring?: boolean;
+    /** Measure mode turned on or off by the chart; the measure tool is off without it. */
+    onMeasuringChange?: (measuring: boolean) => void;
+    /** Saved measurements; drawn, selectable and draggable once `onMeasuresChange` is given. */
+    measures?: ChartMeasure[];
+    /** A measurement was added, moved or deleted; without it every measurement is temporary. */
+    onMeasuresChange?: (measures: ChartMeasure[]) => void;
 }

@@ -11,7 +11,6 @@ import type {
   ISeriesApi,
   ISeriesPrimitive,
   ISeriesPrimitiveAxisView,
-  Logical,
   PrimitiveHoveredItem,
   SeriesAttachedParameter,
   SeriesType,
@@ -23,6 +22,8 @@ import tradePlan, {
   type TradePlanAction,
   type TradePlanHandle,
 } from "@/lib/system/utils/ui/trade-plan";
+
+import { ChartTimeAxis } from "./ChartTimeAxis";
 
 const ENTRY_COLOR = "#78909c";
 const TP_COLOR = "#26a69a";
@@ -82,27 +83,13 @@ export interface TradePlanHit {
   action?: TradePlanAction;
 }
 
-/** Index of the last time ≤ `t` in ascending `times` (binary search). */
-function floorIndex(times: number[], t: number): number {
-  let lo = 0;
-  let hi = times.length - 1;
-  while (lo < hi) {
-    const mid = Math.ceil((lo + hi) / 2);
-    if (times[mid] <= t) lo = mid;
-    else hi = mid - 1;
-  }
-  return lo;
-}
-
 export class TradePlanPrimitive implements ISeriesPrimitive<Time> {
   private chart: IChartApi | null = null;
   private series: ISeriesApi<SeriesType> | null = null;
   private requestUpdate: (() => void) | null = null;
   private plans: TradePlan[] = [];
   private selectedId: string | null = null;
-  /** Candle open times, chart seconds, ascending. */
-  private times: number[] = [];
-  private stepSec = 60;
+  private readonly axis = new ChartTimeAxis(() => this.chart);
   /** In-flight drag result, drawn in place of the stored plan with its id. */
   private draft: TradePlan | null = null;
   /** Draggable: shows the time handles and drag cursors. */
@@ -140,16 +127,13 @@ export class TradePlanPrimitive implements ISeriesPrimitive<Time> {
     if (state.editable !== undefined) this.editable = state.editable;
     if (state.selectedId !== undefined) this.selectedId = state.selectedId;
     if (state.draft !== undefined) this.draft = state.draft;
-    if (state.times) {
-      this.times = state.times;
-      this.stepSec = this.estimateStep();
-    }
+    if (state.times) this.axis.setTimes(state.times);
     this.requestUpdate?.();
   }
 
   /** Bar spacing, ms — the smallest gap among the newest candles. */
   stepMs(): number {
-    return this.stepSec * 1000;
+    return this.axis.stepMs();
   }
 
   paneViews(): readonly IPrimitivePaneView[] {
@@ -201,67 +185,17 @@ export class TradePlanPrimitive implements ISeriesPrimitive<Time> {
 
   /** Pane x → chart time, ms; extrapolates past either end of the data. */
   xToTime(x: number): number | null {
-    const logical = this.chart?.timeScale().coordinateToLogical(x);
-    const { times, stepSec } = this;
-    const n = times.length;
-    if (logical == null || !n) return null;
-    if (logical <= 0) return (times[0] + logical * stepSec) * 1000;
-    if (logical >= n - 1) return (times[n - 1] + (logical - (n - 1)) * stepSec) * 1000;
-    const i = Math.floor(logical);
-    return (times[i] + (logical - i) * (times[i + 1] - times[i])) * 1000;
+    return this.axis.xToTime(x);
   }
 
   /** Rounds `ms` to the nearest bar open time on the newest bar's grid. */
   snapTime(ms: number): number {
-    const last = (this.times.at(-1) ?? 0) * 1000;
-    const step = this.stepMs();
-    return last + Math.round((ms - last) / step) * step;
+    return this.axis.snapTime(ms);
   }
 
   /** Pane y → price. */
   yToPrice(y: number): number | null {
     return this.series?.coordinateToPrice(y) ?? null;
-  }
-
-  private estimateStep(): number {
-    const { times } = this;
-    let step = Infinity;
-    for (let i = Math.max(1, times.length - 20); i < times.length; i += 1) {
-      const gap = times[i] - times[i - 1];
-      if (gap > 0 && gap < step) step = gap;
-    }
-    return Number.isFinite(step) ? step : 60;
-  }
-
-  /** Chart time (ms) → pane x; extrapolates past either end of the data. */
-  private timeToX(ms: number): number | null {
-    const { times, stepSec } = this;
-    const n = times.length;
-    if (!this.chart || !n) return null;
-    const t = ms / 1000;
-    let logical: number;
-    if (t <= times[0]) logical = (t - times[0]) / stepSec;
-    else if (t >= times[n - 1]) logical = n - 1 + (t - times[n - 1]) / stepSec;
-    else {
-      const i = floorIndex(times, t);
-      logical = i + (t - times[i]) / (times[i + 1] - times[i]);
-    }
-    return this.logicalToX(logical);
-  }
-
-  /**
-   * Bar position → pane x, also between two bars. The library answers 0 for
-   * any position that is not a whole bar, which would throw a box edge to
-   * the pane's left side, so the fraction is interpolated here.
-   */
-  private logicalToX(logical: number): number | null {
-    const scale = this.chart?.timeScale();
-    if (!scale) return null;
-    const bar = Math.floor(logical);
-    const x = scale.logicalToCoordinate(bar as Logical);
-    if (x === null || bar === logical) return x;
-    const next = scale.logicalToCoordinate((bar + 1) as Logical);
-    return next === null ? x : x + (logical - bar) * (next - x);
   }
 
   private visiblePlans(): TradePlan[] {
@@ -271,8 +205,8 @@ export class TradePlanPrimitive implements ISeriesPrimitive<Time> {
 
   private layout(plan: TradePlan): PlanGeometry | null {
     const series = this.series;
-    const x1 = this.timeToX(plan.t);
-    const x2 = this.timeToX(plan.end);
+    const x1 = this.axis.timeToX(plan.t);
+    const x2 = this.axis.timeToX(plan.end);
     if (!series || x1 === null || x2 === null) return null;
     const y = (price: number) => series.priceToCoordinate(price);
     const yEntry = y(plan.entry);
@@ -359,6 +293,12 @@ export class TradePlanPrimitive implements ISeriesPrimitive<Time> {
       const value = tradePlan.pct(plan, price);
       return `${value >= 0 ? "+" : "−"}${Math.abs(value).toFixed(2)}%`;
     };
+    // With a size behind the drawing, each level also says what closing there nets.
+    const usdText = (price: number) => {
+      const value = tradePlan.resultUsdt(plan, price);
+      if (value === undefined) return "";
+      return ` · ${value >= 0 ? "+" : "−"}$${Math.abs(value).toFixed(2)}`;
+    };
     const span = plan.noEnd ? "" : ` · ⏱ ${tradePlan.formatSpan(plan.end - plan.t)}`;
     const entryText = `${plan.tag ? `${plan.tag} ` : ""}${plan.info ?? `${plan.side} ${this.format(plan.entry)}${span}`}`;
     const entryColor = plan.band ? TRIGGER_COLOR : ENTRY_COLOR;
@@ -370,11 +310,11 @@ export class TradePlanPrimitive implements ISeriesPrimitive<Time> {
       this.actionBoxes.push({ action, planId: plan.id, x: actionX, y: g.yEntry - ACTION_PX / 2 });
       actionX += ACTION_PX + ACTION_GAP_PX;
     }
-    if (!plan.noSl) this.label(ctx, `SL ${this.format(plan.sl)} ${pctText(plan.sl)}`, g, g.ySl, SL_COLOR);
+    if (!plan.noSl) this.label(ctx, `SL ${this.format(plan.sl)} ${pctText(plan.sl)}${usdText(plan.sl)}`, g, g.ySl, SL_COLOR);
     plan.tp.forEach((price, i) => {
       const ratio = tradePlan.rr(plan, price);
       const rrText = ratio === undefined ? "" : ` ${ratio.toFixed(2)}R`;
-      this.label(ctx, `TP${i + 1} ${this.format(price)} ${pctText(price)}${rrText}`, g, g.yTp[i], TP_COLOR);
+      this.label(ctx, `TP${i + 1} ${this.format(price)} ${pctText(price)}${rrText}${usdText(price)}`, g, g.yTp[i], TP_COLOR);
     });
 
     if (selected && this.editable && !plan.locked) {

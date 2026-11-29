@@ -7,6 +7,7 @@ export { default as runtimeInstanceIp } from "./instance-ip";
 export { default as runtimeLogs } from "./logs";
 export { default as runtimeNotifications } from "./notifications";
 export { default as runtimePendingEntries } from "./pending-entries";
+export { default as runtimeLiveDrawings } from "./live-drawings";
 export { default as runtimeStorage } from "./runtime";
 export { default as storageFiles } from "./files";
 export { default as storageRoot } from "./root";

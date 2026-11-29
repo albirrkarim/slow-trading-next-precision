@@ -8,6 +8,7 @@ import type { RuntimeDashboardState } from "@/lib/system/dashboard";
 import type { RuntimeAccountTradingConfig } from "@/lib/system/runtime";
 import planExit from "@/lib/system/trading/plan-exit";
 import type { RuntimeHistoryPosition } from "@/lib/system/trading/types";
+import manualTrade from "@/lib/system/utils/ui/manual-trade";
 import tradePlan, { type TradePlan, type TradePlanAction } from "@/lib/system/utils/ui/trade-plan";
 
 const HOUR_MS = 3_600_000;
@@ -69,7 +70,7 @@ function describe(position: RuntimeHistoryPosition, accountName: string, decimal
   const net = position.pnl.netUsdt ?? 0;
   const pct = position.pnl.netPct ?? 0;
   return [
-    `${position.direction} ${position.opened.price.toFixed(decimals)}`,
+    `${position.direction} ${(position.exposure.averageEntryPrice || position.opened.price).toFixed(decimals)}`,
     accountName,
     `$${position.exposure.marginUsdt.toFixed(2)} × ${position.exposure.leverage}`,
     `${signedUsd(net)} (${pct > 0 ? "+" : pct < 0 ? "−" : ""}${Math.abs(pct).toFixed(2)}%)`,
@@ -78,6 +79,31 @@ function describe(position: RuntimeHistoryPosition, accountName: string, decimal
   ]
     .filter(Boolean)
     .join(" · ");
+}
+
+/**
+ * A position's drawing with its size, so the TP and SL labels can show the
+ * USDT result of closing there. Levels are measured from the average entry:
+ * after averaging that, not the first fill, is what the PnL follows.
+ */
+function drawingOf(position: RuntimeHistoryPosition, now: number): TradePlan | undefined {
+  const base = tradePlan.fromPosition(position, now, { partial: true });
+  if (!base) return undefined;
+  const { averageEntryPrice, notionalUsdt, quantity } = position.exposure;
+  const entry = averageEntryPrice > 0 ? averageEntryPrice : base.entry;
+  const entryFeeUsdt = Math.max(0, position.fees?.entryUsdt ?? 0);
+  return {
+    ...base,
+    entry,
+    size: {
+      entry,
+      entryFeeUsdt,
+      // The rate the position actually paid at entry, else the usual taker fee.
+      feeRate: entryFeeUsdt > 0 && notionalUsdt > 0 ? entryFeeUsdt / notionalUsdt : manualTrade.defaultFeeRate,
+      quantity,
+    },
+    ...(base.noSl ? { sl: entry } : {}),
+  };
 }
 
 /**
@@ -121,7 +147,7 @@ export function usePositionPlans({
   const plans = useMemo(
     () =>
       positions.flatMap((item) => {
-        const base = tradePlan.fromPosition(item, now, { partial: true });
+        const base = drawingOf(item, now);
         if (!base) return [];
         if (current?.kind === "drag" && current.id === base.id) return [current.draft];
         const info = describe(item, nameOf(item.account), decimals, now);
@@ -145,7 +171,7 @@ export function usePositionPlans({
       setMode({ id: plan.id, kind: action === "edit" ? "rules" : action });
       return true;
     }
-    const base = tradePlan.fromPosition(target, now, { partial: true });
+    const base = drawingOf(target, now);
     if (!base) return true;
     setMode({ draft: { ...base, anchored: true, locked: false, tag: "EDITING" }, id: base.id, kind: "drag" });
     onSelect(base.id);

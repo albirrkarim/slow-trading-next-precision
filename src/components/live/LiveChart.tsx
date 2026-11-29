@@ -1,7 +1,8 @@
 "use client";
 
 import NotificationsNoneIcon from "@mui/icons-material/NotificationsNone";
-import { Alert, Badge, Box, Button, Chip, CircularProgress, Snackbar, Typography } from "@mui/material";
+import StraightenIcon from "@mui/icons-material/Straighten";
+import { Alert, Badge, Box, Button, Chip, CircularProgress, Snackbar, Tooltip, Typography } from "@mui/material";
 import type { ReactNode } from "react";
 import { useMemo, useRef, useState } from "react";
 
@@ -15,6 +16,7 @@ import { useElementHeight } from "@/components/charts/useElementHeight";
 import type { IntervalKlines } from "@/lib/exchange";
 import pendingEntry from "@/lib/system/trading/pending-entry";
 import type { Kline } from "@/lib/system/types/market";
+import manualTrade from "@/lib/system/utils/ui/manual-trade";
 import tradePlan, {
   type TradePlanAction,
   type TradePlanPoint,
@@ -37,7 +39,7 @@ import TradePlanButtons from "./TradePlanButtons";
 import TradePlanPanel from "./TradePlanPanel";
 import type { LiveDashboard } from "./useLiveDashboard";
 import { useLiveKlines, type LiveStatus } from "./useLiveKlines";
-import { useTradePlanStore } from "./useTradePlanStore";
+import { useLiveDrawings } from "./useLiveDrawings";
 
 const STATUS_CHIP: Record<LiveStatus, { label: string; color: "success" | "warning" | "default" }> = {
   connecting: { color: "default", label: "Connecting…" },
@@ -137,7 +139,8 @@ export default function LiveChart({
     [indicators.config.vPoints, vPointMarkers],
   );
   const chip = STATUS_CHIP[live.status];
-  const plans = useTradePlanStore(symbol);
+  // PROD:LIVE_DRAWINGS — plans and measurements, on the server while signed in.
+  const plans = useLiveDrawings(symbol);
   const lastCandle = live.candles.at(-1);
   const priceDecimals = useMemo(
     () => computePricePrecision({ data: live.candles }),
@@ -146,6 +149,7 @@ export default function LiveChart({
     [closedKey],
   );
   const [placing, setPlacing] = useState<TradePlanSide | null>(null);
+  const [measuring, setMeasuring] = useState(false);
   // PROD:MANUAL_POSITION_FROM_LIVE — the coin's open positions are drawn
   // beside the operator's drawings. Each drawing carries the position's size
   // and PnL, an edit button (drag its TP, SL and timeout) and a close button.
@@ -174,10 +178,20 @@ export default function LiveChart({
       symbolPending
         .filter((entry) => entry.status === "waiting")
         // The close button on an armed drawing disarms it.
-        .map((entry) => ({
-          ...tradePlan.fromPending({ ...entry, band: pendingEntry.band(entry) }),
-          actions: ["close"] as TradePlanAction[],
-        })),
+        .map((entry) => {
+          // Sized as if it fills at the entry line, so TP and SL show their USDT result.
+          const notional = entry.marginUsdt * entry.leverage;
+          return {
+            ...tradePlan.fromPending({ ...entry, band: pendingEntry.band(entry) }),
+            actions: ["close"] as TradePlanAction[],
+            size: {
+              entry: entry.entry,
+              entryFeeUsdt: notional * manualTrade.defaultFeeRate,
+              feeRate: manualTrade.defaultFeeRate,
+              quantity: notional / entry.entry,
+            },
+          };
+        }),
     [symbolPending],
   );
   const drawnPlans = useMemo(
@@ -227,7 +241,33 @@ export default function LiveChart({
       <Box sx={{ alignItems: "center", display: "flex", flexWrap: "wrap", gap: 1 }}>
         {controls}
         <IndicatorsMenu hasVPoints indicators={indicators} />
-        <TradePlanButtons disabled={!lastCandle} onPlacingChange={setPlacing} placing={placing} />
+        <TradePlanButtons
+          disabled={!lastCandle}
+          onPlacingChange={(side) => {
+            setPlacing(side);
+            if (side) setMeasuring(false);
+          }}
+          placing={placing}
+        />
+        <Tooltip
+          arrow
+          title="Measure: click a first point, then a second, to see the price change, its percent, and the bars and time between them. It stays on the chart and is saved with your drawings: click it to drag its ends or the box, or to delete it. Shift+click measures at any time without saving; the next click or Esc clears that one."
+        >
+          <Button
+            color={measuring ? "primary" : "inherit"}
+            disabled={!lastCandle}
+            onClick={() => {
+              setMeasuring(!measuring);
+              setPlacing(null);
+            }}
+            size="small"
+            startIcon={<StraightenIcon fontSize="small" />}
+            sx={{ height: 34, textTransform: "none" }}
+            variant={measuring ? "contained" : "outlined"}
+          >
+            Measure
+          </Button>
+        </Tooltip>
         {dashboard.state && (
           <Badge badgeContent={activeRules} color="primary">
             <Button
@@ -310,6 +350,10 @@ export default function LiveChart({
           }}
           overlayBands={overlays.overlayBands}
           overlayLines={overlays.overlayLines}
+          measures={plans.measures}
+          measuring={measuring}
+          onMeasuresChange={plans.setMeasures}
+          onMeasuringChange={setMeasuring}
           placingTradePlan={Boolean(placing)}
           selectedTradePlanId={plans.selectedId}
           tradePlans={indicators.config.plan ? drawnPlans : undefined}
