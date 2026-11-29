@@ -1,5 +1,6 @@
 "use client";
 
+import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Table from "@mui/material/Table";
 import TableBody from "@mui/material/TableBody";
@@ -10,26 +11,20 @@ import TableRow from "@mui/material/TableRow";
 import Typography from "@mui/material/Typography";
 import { useEffect } from "react";
 
+import { CopyText } from "@/components/ui/CopyText";
 import type {
     BacktestLeaderboardEntry,
     BacktestLeaderboardMetrics,
 } from "@/lib/dev/backtestPrecision/leaderboards";
-import { readLeaf } from "@/lib/dev/backtestPrecision/leaderboards/leaves";
 
+import { HeaderTooltip, TABLE_GRID_SX, TABLE_HEAD_SX } from "./Leaderboards";
 import {
-    HEADER_GROUPS,
-    HeaderTooltip,
-    TABLE_GRID_SX,
-    TABLE_HEAD_SX,
-    TEXT_FIELDS,
-    formatCell,
-    formatMinEquity,
-} from "./Leaderboards";
+    METRIC_GROUPS as GROUPS,
+    metricCellText,
+    metricsPlainText,
+} from "./metrics-text";
 import type { BacktestConfig } from "./types";
 import type { LazyArtifact } from "./use-backtest-artifacts";
-
-/** Saved-At is a list-entry concept — the live result has nothing saved yet. */
-const GROUPS = HEADER_GROUPS.filter((group) => group.id !== "t");
 
 export default function MetricsStrip({
     artifact,
@@ -52,6 +47,7 @@ export default function MetricsStrip({
         leaderboard: data,
         t: 0,
     } as unknown as BacktestLeaderboardEntry;
+    const label = backtestConfig.name || backtestConfig.range || "current";
 
     return (
         <TableContainer
@@ -110,21 +106,24 @@ export default function MetricsStrip({
                     <TableRow>
                         {GROUPS.flatMap((group) =>
                             group.children ?? [group],
-                        ).map((leaf) => {
-                            const value = readLeaf(entry, leaf.id);
-                            return (
-                                <TableCell key={leaf.id}>
-                                    {leaf.id === "minEquity"
-                                        ? formatMinEquity(entry)
-                                        : leaf.id === "label"
-                                          ? backtestConfig.name ||
-                                            backtestConfig.range ||
-                                            "current"
-                                          : TEXT_FIELDS.get(leaf.id)?.(value) ??
-                                            formatCell(leaf.id, value)}
-                                </TableCell>
-                            );
-                        })}
+                        ).map((leaf) => (
+                            <TableCell key={leaf.id}>
+                                {leaf.id === "label" ? (
+                                    <Box sx={{ alignItems: "center", display: "flex", gap: 0.5 }}>
+                                        {label}
+                                        {data && (
+                                            <CopyText
+                                                label="leaderboard score as plain text"
+                                                text={metricsPlainText(entry, label)}
+                                                tooltip="Copy score as plain text"
+                                            />
+                                        )}
+                                    </Box>
+                                ) : (
+                                    metricCellText(entry, leaf.id, label)
+                                )}
+                            </TableCell>
+                        ))}
                     </TableRow>
                 </TableBody>
             </Table>
