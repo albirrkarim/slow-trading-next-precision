@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 
 import { endpoints } from "@/components/endpoints";
 import type { RuntimeDashboardState } from "@/lib/system/dashboard";
+import type { RuntimeAccountTradingConfig } from "@/lib/system/runtime";
 import planExit from "@/lib/system/trading/plan-exit";
 import type { RuntimeHistoryPosition } from "@/lib/system/trading/types";
 import tradePlan, { type TradePlan, type TradePlanAction } from "@/lib/system/utils/ui/trade-plan";
@@ -15,7 +16,13 @@ const NEW_LEVEL_PCT = 1;
 const NEW_TIMEOUT_MS = 4 * HOUR_MS;
 
 /** What the operator is doing to one position from its drawing. */
-type Mode = { kind: "edit"; id: string; draft: TradePlan } | { kind: "close"; id: string } | { kind: "info"; id: string };
+type Mode =
+  /** Dragging the plan's TP, SL and timeout on the chart. */
+  | { kind: "drag"; id: string; draft: TradePlan }
+  /** Editing averaging and the exit rules in the rules dialog. */
+  | { kind: "rules"; id: string }
+  | { kind: "close"; id: string }
+  | { kind: "info"; id: string };
 
 export interface PositionPlansApi {
   /** One drawing per open position of the charted coin; the edited one is draggable. */
@@ -41,6 +48,8 @@ export interface PositionPlansApi {
   /** Adds a missing level to the draft: 1% from the current price, or 4 hours from now. */
   add: (level: "tp" | "sl" | "end") => void;
   save: () => Promise<void>;
+  /** Saves the position's own Trading config and its next-volatility-point exit. */
+  saveRules: (trading: RuntimeAccountTradingConfig, exitOnNextVPoint: boolean) => Promise<void>;
   close: () => Promise<void>;
   cancel: () => void;
 }
@@ -114,9 +123,9 @@ export function usePositionPlans({
       positions.flatMap((item) => {
         const base = tradePlan.fromPosition(item, now, { partial: true });
         if (!base) return [];
-        if (current?.kind === "edit" && current.id === base.id) return [current.draft];
+        if (current?.kind === "drag" && current.id === base.id) return [current.draft];
         const info = describe(item, nameOf(item.account), decimals, now);
-        return [{ ...base, actions: ["info", "edit", "close"] as TradePlanAction[], info }];
+        return [{ ...base, actions: ["info", "drag", "edit", "close"] as TradePlanAction[], info }];
       }),
     // `nameOf` reads `state`, which is in the list.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -132,29 +141,29 @@ export function usePositionPlans({
     const target = byId.get(plan.id);
     if (!target) return false;
     setError(null);
-    if (action !== "edit") {
-      setMode({ id: plan.id, kind: action });
+    if (action !== "drag") {
+      setMode({ id: plan.id, kind: action === "edit" ? "rules" : action });
       return true;
     }
     const base = tradePlan.fromPosition(target, now, { partial: true });
     if (!base) return true;
-    setMode({ draft: { ...base, anchored: true, locked: false, tag: "EDITING" }, id: base.id, kind: "edit" });
+    setMode({ draft: { ...base, anchored: true, locked: false, tag: "EDITING" }, id: base.id, kind: "drag" });
     onSelect(base.id);
     return true;
   };
 
   const change = (update: (draft: TradePlan) => TradePlan) =>
-    setMode((value) => (value?.kind === "edit" ? { ...value, draft: update(value.draft) } : value));
+    setMode((value) => (value?.kind === "drag" ? { ...value, draft: update(value.draft) } : value));
 
   const drag = (next: TradePlan[]) => {
-    if (current?.kind !== "edit") return;
+    if (current?.kind !== "drag") return;
     const dragged = next.find((plan) => plan.id === current.id);
     if (!dragged) return;
     // Moving the right edge is how a timeout is set.
     change((draft) => ({ ...dragged, noEnd: dragged.end === draft.end ? draft.noEnd : false }));
   };
 
-  const draft = current?.kind === "edit" ? current.draft : undefined;
+  const draft = current?.kind === "drag" ? current.draft : undefined;
   const invalid =
     draft && position && mark !== undefined
       ? planExit.invalidReason({
@@ -208,6 +217,21 @@ export function usePositionPlans({
     );
   };
 
+  const saveRules = async (trading: RuntimeAccountTradingConfig, exitOnNextVPoint: boolean) => {
+    if (!position) return;
+    await send(
+      () =>
+        axios.post(endpoints.system.manual.rules, {
+          account: position.account,
+          direction: position.direction,
+          exitOnNextVPoint,
+          symbol: position.symbol,
+          trading,
+        }),
+      "Could not change the rules.",
+    );
+  };
+
   const close = async () => {
     if (!position) return;
     await send(
@@ -236,5 +260,6 @@ export function usePositionPlans({
     error,
     plans,
     save,
+    saveRules,
   };
 }

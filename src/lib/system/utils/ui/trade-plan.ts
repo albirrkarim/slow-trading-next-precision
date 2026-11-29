@@ -41,8 +41,11 @@ export interface TradePlan {
   actions?: TradePlanAction[];
 }
 
-/** An icon button on a drawing: show its details, edit its plan, or close / cancel what it stands for. */
-export type TradePlanAction = "info" | "edit" | "close";
+/**
+ * An icon button on a drawing: show its details, drag its plan (TP, SL,
+ * timeout), edit its rules, or close / cancel what it stands for.
+ */
+export type TradePlanAction = "info" | "drag" | "edit" | "close";
 
 /** Part of a plan a pointer can grab. */
 export type TradePlanHandle =

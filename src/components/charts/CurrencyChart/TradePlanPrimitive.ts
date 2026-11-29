@@ -39,8 +39,9 @@ const LABEL_HEIGHT = 16;
 const ACTION_PX = 20;
 const ACTION_GAP_PX = 4;
 const CLOSE_COLOR = "#ef5350";
-/** Material "info", "edit" and "close" glyphs on a 24 × 24 grid. */
+/** Material "info", "open with" (move), "edit" and "close" glyphs on a 24 × 24 grid. */
 const ACTION_ICON: Record<TradePlanAction, string> = {
+  drag: "M10 9h4V6h3l-5-5-5 5h3v3zm-1 1H6V7l-5 5 5 5v-3h3v-4zm14 2-5-5v3h-3v4h3v3l5-5zm-9 3h-4v3H7l5 5 5-5h-3v-3z",
   info: "M11 7h2v2h-2zm0 4h2v6h-2zm1-9C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8z",
   close: "M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z",
   edit: "M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34a.996.996 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z",
@@ -413,7 +414,7 @@ export class TradePlanPrimitive implements ISeriesPrimitive<Time> {
     return x + width;
   }
 
-  /** A white icon button with its glyph: grey "i" and pencil, red cross to close. */
+  /** A white icon button with its glyph: grey "i", move arrows and pencil, red cross to close. */
   private actionButton(ctx: CanvasRenderingContext2D, action: TradePlanAction, x: number, y: number): void {
     const color = action === "close" ? CLOSE_COLOR : ENTRY_COLOR;
     ctx.fillStyle = "#ffffff";

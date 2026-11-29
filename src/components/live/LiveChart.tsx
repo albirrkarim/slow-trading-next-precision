@@ -30,6 +30,7 @@ import LivePendingEntries from "./manual/LivePendingEntries";
 import ManualPositionDialog from "./manual/ManualPositionDialog";
 import PositionDetailsDialog from "./manual/PositionDetailsDialog";
 import PositionPlanPanel from "./manual/PositionPlanPanel";
+import PositionRulesDialog from "./manual/PositionRulesDialog";
 import { usePositionPlans } from "./manual/usePositionPlans";
 import type { PendingEntriesApi } from "./manual/usePendingEntries";
 import TradePlanButtons from "./TradePlanButtons";
@@ -193,6 +194,10 @@ export default function LiveChart({
   // PROD:MANUAL_ALERT_RULES — the operator's own rules for this coin.
   const [alertsOpen, setAlertsOpen] = useState(false);
   const activeRules = alerts.draft?.rules.filter((rule) => rule.on && rule.symbol === symbol).length ?? 0;
+  /** Account of the position whose drawing is being acted on. */
+  const activeAccount = dashboard.state?.accounts.find(
+    (account) => account.slug === positionPlans.active?.position.account,
+  );
   /** Cancels an armed entry and gives its drawing back, ready to edit and re-arm. */
   const disarm = async (id: string) => {
     const entry = symbolPending.find((item) => item.id === id);
@@ -346,13 +351,29 @@ export default function LiveChart({
       {positionPlans.active?.mode.kind === "info" && (
         <PositionDetailsDialog
           accountName={positionPlans.active.accountName}
-          accountTrading={
-            dashboard.state?.accounts.find((account) => account.slug === positionPlans.active?.position.account)?.trading
-          }
+          accountTrading={activeAccount?.trading}
           decimals={priceDecimals}
           now={chartNow}
           onClose={positionPlans.cancel}
           position={positionPlans.active.position}
+        />
+      )}
+      {positionPlans.active?.mode.kind === "rules" && activeAccount && (
+        <PositionRulesDialog
+          accountName={positionPlans.active.accountName}
+          accountTrading={activeAccount.trading}
+          busy={positionPlans.busy}
+          error={positionPlans.error}
+          isLive={dashboard.state?.activeMode === "live"}
+          key={positionPlans.active.mode.id}
+          movePct={engineMovePct}
+          onClose={positionPlans.cancel}
+          onSave={(trading, exitOnNextVPoint) => void positionPlans.saveRules(trading, exitOnNextVPoint)}
+          position={positionPlans.active.position}
+          spendableUsdt={
+            dashboard.state?.accountSummaries.find((summary) => summary.slug === activeAccount.slug)?.balances
+              .spendableQuoteAsset ?? 0
+          }
         />
       )}
       <AlertsDialog

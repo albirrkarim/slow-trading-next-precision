@@ -4,7 +4,9 @@ import type {
   RuntimeManualPassResult,
 } from "@/lib/precision/monitoring/manual";
 import type { ManualPositionRequest } from "@/lib/system/trading/manual-position";
+import type { RuntimeAccountTradingConfig } from "@/lib/system/runtime";
 import planExit from "@/lib/system/trading/plan-exit";
+import positionRules from "@/lib/system/trading/position-rules";
 import type { PositionPlan } from "@/lib/system/trading/types";
 import singleton from "./singleton";
 
@@ -162,6 +164,64 @@ async function setPositionPlan(params: {
   );
 }
 
+/**
+ * Replaces the rules one open position runs under — its own Trading config
+ * (averaging and exit rules) and the "close on the next volatility point"
+ * exit — serialized with the engine's stages. A position that followed the
+ * account's Trading settings keeps its own config from then on. When the
+ * averaging settings change, the steps still waiting are rebuilt and the
+ * account's averaging reserve moves with them; refused, with the reason,
+ * when the balance cannot fund a larger reserve.
+ */
+async function setPositionRules(params: {
+  accountSlug: string;
+  symbol: string;
+  direction?: "LONG" | "SHORT";
+  trading: RuntimeAccountTradingConfig;
+  exitOnNextVPoint?: boolean;
+}): Promise<{ error?: string; ladderChanged?: boolean; reserveDeltaUsdt?: number }> {
+  // PROD:MANUAL_POSITION_RULES_EDIT
+  const symbol = normalizeSymbol(params.symbol);
+  return singleton.get().runManual(
+    async (context) => {
+      const position = context.state.openPositions.find(
+        (item) =>
+          !item.closed &&
+          item.account === params.accountSlug &&
+          item.symbol.toUpperCase() === symbol &&
+          (!params.direction || item.direction === params.direction),
+      );
+      if (!position) return { error: `No open ${symbol} position for this account.` };
+
+      const balance = context.helper.getAccountBalance(position.account);
+      const spendable = Number.isFinite(balance.spendable)
+        ? balance.spendable
+        : balance.available - balance.reserved - balance.safeHaven;
+      const result = positionRules.change({
+        accountTrading: context.helper.getAccountConfig(position.account),
+        exitOnNextVPoint: params.exitOnNextVPoint,
+        latestVPointT: context.state.vPointsMap[symbol]?.at(-1)?.t,
+        position,
+        spendableUsdt: Math.max(0, spendable),
+        trading: params.trading,
+      });
+      if ("error" in result) return { error: result.error };
+
+      position.trading = result.trading;
+      position.strategy.averaging = result.averaging;
+      if (result.plan) position.strategy.plan = result.plan;
+      else delete position.strategy.plan;
+      if (result.reserveDeltaUsdt !== 0) {
+        balance.reserved = Math.max(0, balance.reserved + result.reserveDeltaUsdt);
+        balance.spendable = Math.max(0, balance.available - balance.reserved - balance.safeHaven);
+      }
+      await context.adapter.onStateChange?.(context, position.account);
+      return { ladderChanged: result.ladderChanged, reserveDeltaUsdt: result.reserveDeltaUsdt };
+    },
+    { overrideRunnerGate: true },
+  );
+}
+
 /** Grouped manual operations over the production runtime for API routes. */
 const productionManual = {
   entry: forceEntry,
@@ -169,6 +229,7 @@ const productionManual = {
   position: {
     open: openPosition,
     setPlan: setPositionPlan,
+    setRules: setPositionRules,
   },
 } as const;
 

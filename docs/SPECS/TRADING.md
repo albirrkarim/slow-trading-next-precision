@@ -1073,7 +1073,8 @@ trading?: RuntimeAccountTradingConfig;  // absent on automatic positions
 While `position.trading` is present, sizing, exit rules, averaging, and
 Speedup classification read it and ignore the account's Trading config, so
 editing the account later never changes an open manual position. Positions
-without it keep reading the account's config. Entry-only fields
+without it keep reading the account's config. The operator can replace a
+position's config while it is open (B.5.8). Entry-only fields
 (`minEntryAbsLevel`, `maxEntryAbsLevel`, `maxOpenPositions`, `maxLeverage`,
 `entryLegs`, late-entry drift) and notes are not copied; the chosen leverage
 and margin are stored as `exactLeverage` and `maxEntryMargin`.
@@ -1261,7 +1262,7 @@ as its entry line alone.
 The label on the entry line shows the side, fill price, account, margin ×
 leverage, PnL as of the engine's last monitoring pass, the time left to the
 timeout, and whether it closes on the next volatility point. A label is kept
-inside the visible chart while any part of its box is in view. Three buttons
+inside the visible chart while any part of its box is in view. Four buttons
 follow the label:
 
 - **Details** opens a dialog with the position (PnL, entry, average entry,
@@ -1269,11 +1270,13 @@ follow the label:
   either its own Trading config saved at a manual entry (B.5.1), or the
   account's Trading settings. It shows whether averaging is on, the waiting
   averaging steps, the fills so far, and the exit rules switched on.
-- **Edit** makes the plan draggable like a drawing: the TP line, the SL line
+- **Move** makes the plan draggable like a drawing: the TP line, the SL line
   and the box's right edge (the timeout). The entry price, the start and the
   box as a whole do not move. A missing level can be added (1% from the
   current price; a timeout 4 hours ahead) and an existing one removed. Save
   replaces the position's `tp`, `sl` and `exp`; `vp` is kept as it is.
+- **Edit** opens the rules editor (B.5.8): averaging, the exit rules and the
+  next-volatility-point exit, with the same editors as the entry form.
 - **Close** asks for confirmation, then closes the whole position at market
   through the engine's forced exit.
 
@@ -1288,3 +1291,45 @@ in sandbox and live alike, and sends no order: plan exits are checked by
 the engine, not placed on the exchange. Backtests are unaffected.
 
 TC: `PROD:MANUAL_POSITION_PLAN_EDIT`
+
+### B.5.8 Changing the rules of an open position
+
+The rules editor on `/live` replaces an open position's Trading config
+(`position.trading`) and switches its "close on the next volatility point"
+exit. `POST /api/system/manual/rules` applies it inside the engine's
+serialized manual pass and persists the position. It sends no order.
+
+- **Any open position.** A manual position's own config is replaced. A
+  position that followed the account's Trading settings gets its own config
+  from the edited values and stops following the account from then on; it
+  is not marked manual.
+- **Sizing stays.** Entry-only fields are dropped as at entry (B.5.1), and
+  `exactLeverage` and `maxEntryMargin` keep the position's leverage and
+  entry margin.
+- **Exit rules** take effect on the next monitoring pass; nothing else is
+  recalculated for them.
+- **Next volatility point.** Switching it on stores the pivot time of the
+  coin's latest point at that moment (`1` when it has none), so only a
+  later point closes the position; when it was already on, its marker is
+  kept. Switching it off removes `vp`.
+- **Averaging.** When the averaging switch, the reserved levels, the
+  maximum levels or the allocation change, the steps still waiting
+  (`RESERVED` and `UNRESERVED`) are rebuilt; fills that already happened
+  are kept and count against the configured levels. New steps continue from
+  `lastHandledLevel`, one level further adverse each, and are sized from the
+  margin the position holds now, the way the entry sized them from the entry
+  margin. With averaging off no step waits. When those four settings are
+  unchanged, the ladder is left as it is.
+- **Reserve.** The account's `reserved` balance moves by the change of the
+  position's `reservedRemainingMarginUsdt`, and `spendable` is recomputed. A
+  change that would reserve more than the spendable balance is refused with
+  the amounts, and nothing is saved.
+
+Switching averaging on does not wait for a new point: if the coin is already
+at or past the first waiting level, the normal averaging decision may add
+margin on the next pass, under all its usual guards (B.1). The editor shows
+the waiting steps and the reserve change before saving, from the same
+calculation the engine applies. Backtests are unaffected.
+
+TC: `PROD:MANUAL_POSITION_RULES_EDIT`
+

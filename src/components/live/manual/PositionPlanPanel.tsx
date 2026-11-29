@@ -55,8 +55,8 @@ export default function PositionPlanPanel({
     return () => window.removeEventListener("keydown", onKey);
   }, [active, cancel]);
 
-  // Details open in their own dialog.
-  if (!active || active.mode.kind === "info") return null;
+  // Details and rules open in their own dialogs.
+  if (!active || active.mode.kind === "info" || active.mode.kind === "rules") return null;
   const { accountName, invalid, mode, position } = active;
   const title = `${position.direction} · ${accountName}`;
   const titleColor = position.direction === "LONG" ? GAIN : LOSS;

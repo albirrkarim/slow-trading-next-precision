@@ -51,7 +51,7 @@ describe("position drawings on /live", () => {
     const { hook } = setup(position({ exp: NOW + 4 * HOUR, sl: 71, tp: 68.5 }));
     const [plan] = hook.result.current.plans;
     expect(plan).toMatchObject({
-      actions: ["info", "edit", "close"],
+      actions: ["info", "drag", "edit", "close"],
       end: NOW + 4 * HOUR,
       entry: 70,
       id: `position:1:SHORT:${NOW - 2 * HOUR}`,
@@ -74,7 +74,7 @@ describe("position drawings on /live", () => {
     const { hook, onChanged, onSelect } = setup(position({ exp: NOW + 4 * HOUR, sl: 71, tp: 68.5 }));
     const id = hook.result.current.plans[0].id;
 
-    act(() => void hook.result.current.act(hook.result.current.plans[0], "edit"));
+    act(() => void hook.result.current.act(hook.result.current.plans[0], "drag"));
     const draft = hook.result.current.plans[0];
     // The draft can be dragged, but its entry, start and the box as a whole stay put.
     expect(draft).toMatchObject({ anchored: true, id, locked: false, tag: "EDITING" });
@@ -98,7 +98,7 @@ describe("position drawings on /live", () => {
   it("removes a level, adds a missing one from the current price, and blocks a plan that would close at once", async () => {
     post.mockResolvedValue({ data: { plan: {} } });
     const { hook } = setup(position({ sl: 71, tp: 68.5 }));
-    act(() => void hook.result.current.act(hook.result.current.plans[0], "edit"));
+    act(() => void hook.result.current.act(hook.result.current.plans[0], "drag"));
 
     // A short's take profit above the price would close it on the next pass.
     act(() => hook.result.current.change((plan) => ({ ...plan, tp: [69.8] })));
@@ -130,6 +130,22 @@ describe("position drawings on /live", () => {
     await act(() => hook.result.current.close());
     expect(post).toHaveBeenLastCalledWith(endpoints.system.manual.exit, { account: "1", direction: "SHORT", symbol: "SOL" });
     expect(onChanged).toHaveBeenCalledTimes(1);
+    expect(hook.result.current.active).toBeUndefined();
+
+    // The pencil opens the rules editor; saving sends the config and the volatility-point switch.
+    act(() => void hook.result.current.act(hook.result.current.plans[0], "edit"));
+    expect(hook.result.current.active?.mode.kind).toBe("rules");
+    expect(hook.result.current.plans[0].locked).toBe(true);
+    post.mockResolvedValueOnce({ data: {} });
+    const trading = { enableWatchLogic: true, notes: "", stopLossUSDT: 5, takeProfitPercent: 0 };
+    await act(() => hook.result.current.saveRules(trading, true));
+    expect(post).toHaveBeenLastCalledWith(endpoints.system.manual.rules, {
+      account: "1",
+      direction: "SHORT",
+      exitOnNextVPoint: true,
+      symbol: "SOL",
+      trading,
+    });
     expect(hook.result.current.active).toBeUndefined();
 
     // A click on a drawing that is not a position is left to the caller.

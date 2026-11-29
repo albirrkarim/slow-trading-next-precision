@@ -26,6 +26,7 @@ export const systemEndpoints = {
     position: `${SYSTEM_API}/manual/position`,
     pending: `${SYSTEM_API}/manual/pending`,
     plan: `${SYSTEM_API}/manual/plan`,
+    rules: `${SYSTEM_API}/manual/rules`,
     diagnostics: `${SYSTEM_API}/manual/diagnostics`,
   },
   coin: {

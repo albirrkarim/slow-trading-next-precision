@@ -128,7 +128,7 @@ export default function PositionDetailsDialog({
         <Divider />
 
         <Section
-          hint="Fixed exits saved on the position. The engine closes it at the first one reached. Change them with the pencil on the drawing."
+          hint="Fixed exits saved on the position. The engine closes it at the first one reached. Change them with the move button on the drawing."
           title="Plan"
         >
           <Box sx={FACTS_SX}>
@@ -147,8 +147,8 @@ export default function PositionDetailsDialog({
         <Section
           hint={
             own
-              ? "This position has its own rules, saved when you opened it. Later changes to the account's Trading settings do not affect it."
-              : "This position has no rules of its own: it follows the account's Trading settings as they are now."
+              ? "This position has its own rules. Later changes to the account's Trading settings do not affect it. Change them with the pencil on the drawing."
+              : "This position has no rules of its own: it follows the account's Trading settings as they are now. The pencil on the drawing gives it its own."
           }
           title={own ? "Rules: custom, saved on this position" : "Rules: the account's Trading settings"}
         >
