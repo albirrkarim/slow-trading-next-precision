@@ -368,8 +368,14 @@ async function central(payload: NotifCentralParam): Promise<boolean> {
   }
 }
 
+/** Channels that would deliver a notification of this type with the saved settings. */
+async function channelsFor(key: string): Promise<NotificationChannel[]> {
+  return getChannelsForNotification(await loadDashboardNotificationConfig("PRECISION"), key);
+}
+
 const systemNotifDelivery = {
   central,
+  channels: channelsFor,
   email,
   prefixEmailSubject,
   send,

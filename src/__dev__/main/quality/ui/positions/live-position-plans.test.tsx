@@ -1,0 +1,138 @@
+/**
+ * @vitest-environment jsdom
+ */
+import { act, renderHook } from "@testing-library/react";
+import axios from "axios";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { endpoints } from "@/components/endpoints";
+import { usePositionPlans } from "@/components/live/manual/usePositionPlans";
+import type { RuntimeDashboardState } from "@/lib/system/dashboard";
+import type { RuntimeHistoryPosition } from "@/lib/system/trading/types";
+import tradePlan from "@/lib/system/utils/ui/trade-plan";
+
+// PROD:MANUAL_POSITION_PLAN_EDIT
+
+vi.mock("axios", () => ({
+  default: { isAxiosError: (error: unknown) => Boolean((error as { response?: unknown })?.response), post: vi.fn() },
+}));
+const post = vi.mocked(axios.post);
+
+const NOW = Date.UTC(2026, 10, 29, 12, 0);
+const HOUR = 3_600_000;
+
+function position(plan?: RuntimeHistoryPosition["strategy"]["plan"]): RuntimeHistoryPosition {
+  return {
+    account: "1",
+    direction: "SHORT",
+    exposure: { averageEntryPrice: 70, leverage: 4, marginUsdt: 9.96, notionalUsdt: 39.84, quantity: 0.57 },
+    opened: { price: 70, t: NOW - 2 * HOUR },
+    pnl: { netPct: -0.84, netUsdt: -0.34 },
+    strategy: { averaging: { steps: [] }, ...(plan ? { plan } : {}) },
+    symbol: "SOL",
+  } as unknown as RuntimeHistoryPosition;
+}
+
+const state = { accounts: [{ name: "Main", slug: "1" }] } as unknown as RuntimeDashboardState;
+
+function setup(open: RuntimeHistoryPosition, mark = 69.5) {
+  const onChanged = vi.fn(async () => undefined);
+  const onSelect = vi.fn();
+  const hook = renderHook(() =>
+    usePositionPlans({ decimals: 2, mark, now: NOW, onChanged, onSelect, positions: [open], state }),
+  );
+  return { hook, onChanged, onSelect };
+}
+
+describe("position drawings on /live", () => {
+  beforeEach(() => post.mockReset());
+
+  it("draws every open position with its size, PnL and the three buttons", () => {
+    const { hook } = setup(position({ exp: NOW + 4 * HOUR, sl: 71, tp: 68.5 }));
+    const [plan] = hook.result.current.plans;
+    expect(plan).toMatchObject({
+      actions: ["info", "edit", "close"],
+      end: NOW + 4 * HOUR,
+      entry: 70,
+      id: `position:1:SHORT:${NOW - 2 * HOUR}`,
+      info: "SHORT 70.00 · Main · $9.96 × 4 · −$0.34 (−0.84%) · ⏱ 4h left",
+      locked: true,
+      sl: 71,
+      tp: [68.5],
+    });
+
+    // A position without a plan is still drawn, as its entry line, so it can be acted on.
+    const bare = setup(position()).hook.result.current.plans[0];
+    expect(bare).toMatchObject({ locked: true, noEnd: true, noSl: true, tp: [] });
+    expect(bare.end).toBe(NOW);
+    // Elsewhere a position is drawn only when its plan has both a TP and an SL.
+    expect(tradePlan.fromPosition(position(), NOW)).toBeUndefined();
+  });
+
+  it("edits the plan by dragging and saves TP, SL and timeout through the engine", async () => {
+    post.mockResolvedValue({ data: { plan: {} } });
+    const { hook, onChanged, onSelect } = setup(position({ exp: NOW + 4 * HOUR, sl: 71, tp: 68.5 }));
+    const id = hook.result.current.plans[0].id;
+
+    act(() => void hook.result.current.act(hook.result.current.plans[0], "edit"));
+    const draft = hook.result.current.plans[0];
+    // The draft can be dragged, but its entry, start and the box as a whole stay put.
+    expect(draft).toMatchObject({ anchored: true, id, locked: false, tag: "EDITING" });
+    expect(draft.actions).toBeUndefined();
+    expect(onSelect).toHaveBeenLastCalledWith(id);
+
+    act(() => hook.result.current.drag([{ ...draft, end: NOW + 6 * HOUR, sl: 70.8, tp: [68] }]));
+    expect(hook.result.current.active?.invalid).toBeUndefined();
+    await act(() => hook.result.current.save());
+    expect(post).toHaveBeenCalledWith(endpoints.system.manual.plan, {
+      account: "1",
+      direction: "SHORT",
+      plan: { exp: NOW + 6 * HOUR, sl: 70.8, tp: 68 },
+      symbol: "SOL",
+    });
+    expect(onChanged).toHaveBeenCalled();
+    expect(hook.result.current.active).toBeUndefined();
+    expect(hook.result.current.plans[0].locked).toBe(true);
+  });
+
+  it("removes a level, adds a missing one from the current price, and blocks a plan that would close at once", async () => {
+    post.mockResolvedValue({ data: { plan: {} } });
+    const { hook } = setup(position({ sl: 71, tp: 68.5 }));
+    act(() => void hook.result.current.act(hook.result.current.plans[0], "edit"));
+
+    // A short's take profit above the price would close it on the next pass.
+    act(() => hook.result.current.change((plan) => ({ ...plan, tp: [69.8] })));
+    expect(hook.result.current.active?.invalid).toBe("Take profit 69.8 must be below the current price 69.5.");
+
+    act(() => hook.result.current.change((plan) => ({ ...plan, noSl: true, tp: [] })));
+    act(() => hook.result.current.add("tp"));
+    const draft = hook.result.current.plans[0];
+    expect(draft.tp[0]).toBeCloseTo(69.5 * 0.99);
+    expect(hook.result.current.active?.invalid).toBeUndefined();
+
+    await act(() => hook.result.current.save());
+    // Removed levels are sent as null: the engine drops them from the plan.
+    expect(post.mock.calls[0][1]).toMatchObject({ plan: { exp: null, sl: null, tp: draft.tp[0] } });
+  });
+
+  it("closes the position only after the question, and keeps the reason when the engine refuses", async () => {
+    const { hook, onChanged } = setup(position({ sl: 71, tp: 68.5 }));
+    act(() => void hook.result.current.act(hook.result.current.plans[0], "close"));
+    expect(hook.result.current.active?.mode.kind).toBe("close");
+    expect(post).not.toHaveBeenCalled();
+
+    post.mockRejectedValueOnce({ response: { data: { error: "No open position found for SOL in sandbox mode" } } });
+    await act(() => hook.result.current.close());
+    expect(hook.result.current.error).toBe("No open position found for SOL in sandbox mode");
+    expect(hook.result.current.active?.mode.kind).toBe("close");
+
+    post.mockResolvedValueOnce({ data: {} });
+    await act(() => hook.result.current.close());
+    expect(post).toHaveBeenLastCalledWith(endpoints.system.manual.exit, { account: "1", direction: "SHORT", symbol: "SOL" });
+    expect(onChanged).toHaveBeenCalledTimes(1);
+    expect(hook.result.current.active).toBeUndefined();
+
+    // A click on a drawing that is not a position is left to the caller.
+    expect(hook.result.current.act({ ...hook.result.current.plans[0], id: "pending:x" }, "close")).toBe(false);
+  });
+});

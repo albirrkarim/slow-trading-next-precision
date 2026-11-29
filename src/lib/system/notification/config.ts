@@ -25,6 +25,7 @@ export const NOTIFICATION_KEYS = [
   "NOTIF_DAILY_PERFORMANCE",
   "NOTIF_IP_CHANGED",
   "NOTIF_BINANCE_COOLDOWN",
+  "NOTIF_MANUAL_ALERT",
   "NOTIF_ERROR",
 ] as const;
 
@@ -111,6 +112,11 @@ export const NOTIFICATION_TYPE_INFO: Record<
     label: "Instance IP Changed",
     description:
       "Sent at server startup when the public IP reported by ipify differs from the previously stored IP.",
+  },
+  NOTIF_MANUAL_ALERT: {
+    label: "Manual Alert",
+    description:
+      "Sent when one of your alert rules on /live turns true, with its suggested plan and a link to the chart, and when a pending entry you armed fills, is refused, expires or is cancelled. Alert rules only notify; they never open a trade.",
   },
   NOTIF_BINANCE_COOLDOWN: {
     label: "Binance Cooldown",

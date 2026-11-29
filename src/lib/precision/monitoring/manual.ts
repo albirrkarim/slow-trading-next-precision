@@ -1,6 +1,11 @@
 import { TradingMode } from "@/lib/exchange/types";
-import type { EntryRecommendation } from "@/lib/system/trading";
+import type { EntryRecommendation, Position } from "@/lib/system/trading";
 import tradingEntry from "@/lib/system/trading/entry";
+import entryAction from "@/lib/system/trading/entry-action";
+import manualPosition, {
+  type ManualPositionRequest,
+} from "@/lib/system/trading/manual-position";
+import guard from "../guard";
 import type {
   RuntimeContext,
   RuntimeEntryDecision,
@@ -32,6 +37,13 @@ export interface RuntimeManualPassParams {
   forceEntries?: RuntimeManualEntryScope[];
   /** Forced exits; each flags `control.forceExit` then monitors the position. */
   forceExits?: RuntimeManualExitScope[];
+  /** Operator positions from /live, each with its own Trading config. */
+  openPositions?: ManualPositionRequest[];
+  /**
+   * Evaluate `openPositions` without executing: the pass refreshes market
+   * state, reports what each request would do, and changes nothing else.
+   */
+  dryRun?: boolean;
   /** Skip the default entry-capture stage of the pass. */
   disableEntry?: boolean;
   /** Relax the forced-entry level gate to any non-neutral latest point. */
@@ -52,9 +64,35 @@ export interface RuntimeManualExitOutcome {
   symbol: string;
 }
 
+/** What one operator request did, or would do in a dry run. */
+export interface RuntimeManualOpenOutcome {
+  accountSlug: string;
+  symbol: string;
+  executed: boolean;
+  /** Why the request was refused; absent when it filled or would fill. */
+  blockReason?: string;
+  /** The opened position (executed), absent otherwise. */
+  position?: Position;
+  /** Sizing the shared entry plan resolved for the request. */
+  estimate?: {
+    feeUsdt: number;
+    leverage: number;
+    marginUsdt: number;
+    markPrice: number;
+    notionalUsdt: number;
+    reserveUsdt: number;
+    spendableAfterUsdt: number;
+    spendableUsdt: number;
+    /** The vPoint the averaging ladder hangs on, and its entry level. */
+    vPoint: { id: string; lvl: number };
+  };
+}
+
 export interface RuntimeManualPassResult {
   entries: RuntimeManualEntryOutcome[];
   exits: RuntimeManualExitOutcome[];
+  /** Outcomes of `openPositions`, in request order. */
+  opened: RuntimeManualOpenOutcome[];
   /** Open positions present when the monitoring stages ran. */
   monitored: number;
   ranAt: number;
@@ -145,6 +183,66 @@ function buildForcedEntryDecision(
 }
 
 /**
+ * Evaluates, and unless `dryRun` executes, one operator position from /live.
+ * The request becomes a normal entry decision: same guard, same entry plan,
+ * same commit — only its Trading config is its own.
+ */
+async function openManualPosition(
+  context: RuntimeContext,
+  request: ManualPositionRequest,
+  dryRun: boolean,
+): Promise<RuntimeManualOpenOutcome> {
+  const outcome: RuntimeManualOpenOutcome = {
+    accountSlug: request.accountSlug,
+    executed: false,
+    symbol: normalizeSymbol(request.symbol).replace(/_?USDT$/, ""),
+  };
+  // PROD:MANUAL_POSITION_FROM_LIVE
+  const decision = manualPosition.decide(context, request);
+  if (typeof decision === "string") {
+    return { ...outcome, blockReason: decision };
+  }
+
+  const activeGuard = context.strategy?.guard ?? guard;
+  const refused =
+    guard.explain(decision, context) ??
+    (activeGuard.allows(decision, context)
+      ? undefined
+      : "The active strategy does not allow this entry.");
+  const attempt = refused ? undefined : entryAction.planAttempt(context, decision);
+  const plan = attempt?.plan;
+  const estimate = plan
+    ? {
+        feeUsdt: plan.fundingPlan.estimatedFeeUsdt,
+        leverage: plan.leverage,
+        marginUsdt: plan.fundingPlan.estimatedMarginUsdt,
+        markPrice: plan.markPrice,
+        notionalUsdt: plan.fundingPlan.availableNotionalUsdt,
+        reserveUsdt: plan.fundingPlan.reserveBudgetUsdt,
+        spendableAfterUsdt: plan.fundingPlan.spendableAfterEntryUsdt,
+        spendableUsdt: plan.fundingPlan.spendableUsdt,
+        vPoint: { id: decision.entrySignal.id, lvl: plan.entryLevel },
+      }
+    : undefined;
+  const blockReason =
+    refused ?? (plan ? undefined : (attempt?.blockReason ?? "Entry could not be planned."));
+  if (blockReason || dryRun) return { ...outcome, blockReason, estimate };
+
+  const filled = await entryMonitoring.executeDecision(context, decision);
+  const position = filled?.[0];
+  if (!position) {
+    return {
+      ...outcome,
+      blockReason: decision.blockReason ?? "The order was not filled.",
+      estimate,
+    };
+  }
+  if (request.notes?.trim()) position.notes = request.notes.trim();
+  await context.adapter.onStateChange?.(context, position.account);
+  return { ...outcome, estimate, executed: true, position };
+}
+
+/**
  * Runs one operator-initiated pass over the shared runtime context: refreshes
  * market state, applies forced exits, runs both monitoring stages regardless
  * of their schedule, executes forced entries, then the default entry capture.
@@ -164,8 +262,18 @@ async function run(
     entries: [],
     exits: [],
     monitored: 0,
+    opened: [],
     ranAt: context.state.currentTime,
   };
+
+  // A dry run only answers "what would this request do": no exits, no
+  // monitoring, no entries.
+  if (params.dryRun) {
+    for (const request of params.openPositions ?? []) {
+      result.opened.push(await openManualPosition(context, request, true));
+    }
+    return result;
+  }
 
   // 1. Forced exits first: operator intent releases margin before anything
   // else in the pass can consume it.
@@ -252,7 +360,12 @@ async function run(
     }
   }
 
-  // 4. Default entry capture, unless the caller only wanted monitoring/exits.
+  // 4. Operator positions from /live.
+  for (const request of params.openPositions ?? []) {
+    result.opened.push(await openManualPosition(context, request, false));
+  }
+
+  // 5. Default entry capture, unless the caller only wanted monitoring/exits.
   if (!params.disableEntry) {
     await entryMonitoring.capture(context);
   }

@@ -141,7 +141,14 @@ contract defined in `src/lib/system/trading/types.ts`. There is no legacy
 flat-position format and no migration endpoint — the system has not been
 deployed, so storage starts canonical.
 
+A position opened by the operator from `/live` additionally carries
+`origin: "manual"` and `trading` (the Trading config frozen at entry; see
+TRADING.md B.5.1). Both are absent on automatic positions, so existing
+storage stays valid.
+
 TC: `BOTH:CANONICAL_POSITION_STORAGE`
+
+TC: `BOTH:MANUAL_POSITION_OWN_CONFIG`
 
 ## C.8 Persistent Storage Clone
 

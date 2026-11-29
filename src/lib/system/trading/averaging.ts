@@ -13,6 +13,7 @@ import { TradingMode } from "@/lib/exchange/types";
 import { resolveVolatilityThreshold } from "../constants";
 import type { VolatilityPoint } from "../types";
 
+import manualPosition from "./manual-position";
 import reserve from "./reserve";
 
 /** Generates averaging recommendations from the current watch state. */
@@ -151,7 +152,8 @@ async function findDecision(
   position: Position,
   options?: { levelGate?: "lowLevel" | "adverse" },
 ): Promise<RuntimeAveragingDecision | null> {
-  const accountConfig = context.helper.getAccountConfig(position.account);
+  // BOTH:MANUAL_POSITION_OWN_CONFIG
+  const accountConfig = manualPosition.config.of(context, position);
   const balance = context.helper.getAccountBalance(position.account);
   const config: RuntimeAccountTradingConfig = {
     ...context.state.config.management,
@@ -204,13 +206,15 @@ function getMark(
   return mark;
 }
 
+/** Shared management settings plus the position's Trading config. */
 function getEffectiveConfig(
   context: RuntimeContext,
-  accountSlug: string,
+  position: Position,
 ): AveragingExecutionConfig {
+  // BOTH:MANUAL_POSITION_OWN_CONFIG
   return {
     ...context.state.config.management,
-    ...context.helper.getAccountConfig(accountSlug),
+    ...manualPosition.config.of(context, position),
   };
 }
 
@@ -322,7 +326,7 @@ function planAttempt(
   }
 
   const position = structuredClone(decision.position);
-  const config = getEffectiveConfig(context, decision.accountSlug);
+  const config = getEffectiveConfig(context, decision.position);
   const { balance, spendable } = getSpendableBalance(
     context,
     decision.accountSlug,

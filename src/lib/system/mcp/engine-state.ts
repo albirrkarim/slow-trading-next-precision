@@ -110,6 +110,11 @@ function serializePosition(position: Position, includePnlHistory: boolean) {
     funding: cloneJson(position.funding ?? null),
     lastMonitoringStage: cloneJson(position.lastMonitoringStage ?? null),
     notes: position.notes,
+    // A manual position: opened from /live and run under its own Trading
+    // config and plan instead of the account's.
+    origin: position.origin,
+    plan: cloneJson(position.strategy?.plan ?? null),
+    trading: cloneJson(position.trading ?? null),
     opened: {
       message: position.opened.message,
       price: position.opened.price,

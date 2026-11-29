@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import tradePlan, { type TradePlan } from "@/lib/system/utils/ui/trade-plan";
 
@@ -16,6 +16,12 @@ function readAll(): Record<string, unknown> {
   }
 }
 
+/**
+ * Charts on this page showing a coin, told when its plans change: two
+ * charts of one coin (say 15m and 1h) must draw the same plans.
+ */
+const listeners = new Set<(symbol: string, plans: TradePlan[]) => void>();
+
 function write(symbol: string, plans: TradePlan[]): void {
   try {
     const all = readAll();
@@ -25,6 +31,24 @@ function write(symbol: string, plans: TradePlan[]): void {
   } catch {
     // Storage unavailable — plans live until the page reloads.
   }
+  listeners.forEach((listener) => listener(symbol, plans));
+}
+
+/** Query keys of an alert link that describe its suggested plan. */
+const LINK_PLAN_KEYS = ["dir", "entry", "tp", "sl", "expH"];
+
+/**
+ * The plan an alert link asked to draw for this coin, taken once: its query
+ * keys are removed from the address so a reload does not draw it again.
+ */
+function takeLinkedPlan(symbol: string): TradePlan | undefined {
+  const url = new URL(window.location.href);
+  if (url.searchParams.get("symbol")?.toUpperCase() !== symbol) return undefined;
+  const plan = tradePlan.fromQuery(url.searchParams, Date.now());
+  if (!plan) return undefined;
+  for (const key of LINK_PLAN_KEYS) url.searchParams.delete(key);
+  window.history.replaceState(window.history.state, "", url);
+  return plan;
 }
 
 export interface TradePlanStore {
@@ -40,12 +64,30 @@ export interface TradePlanStore {
 }
 
 /**
- * Visual-only trade plans for one coin, shared across intervals and markets
- * and kept in this browser only.
+ * Visual-only trade plans for one coin, shared across intervals, markets
+ * and every chart of that coin on the page, and kept in this browser only.
  */
 export function useTradePlanStore(symbol: string): TradePlanStore {
-  const [plans, setPlans] = useState<TradePlan[]>(() => tradePlan.sanitize(readAll()[symbol]));
-  const [selectedId, select] = useState<string | null>(null);
+  const [initial] = useState(() => {
+    const stored = tradePlan.sanitize(readAll()[symbol]);
+    const linked = takeLinkedPlan(symbol);
+    if (!linked) return { plans: stored, selectedId: null };
+    // An alert link's plan arrives drawn and selected, ready to review.
+    write(symbol, [...stored, linked]);
+    return { plans: [...stored, linked], selectedId: linked.id };
+  });
+  const [plans, setPlans] = useState<TradePlan[]>(initial.plans);
+  const [selectedId, select] = useState<string | null>(initial.selectedId);
+
+  useEffect(() => {
+    const listener = (changed: string, next: TradePlan[]) => {
+      if (changed === symbol) setPlans(next);
+    };
+    listeners.add(listener);
+    return () => {
+      listeners.delete(listener);
+    };
+  }, [symbol]);
 
   const setAll = useCallback(
     (next: TradePlan[]) => {

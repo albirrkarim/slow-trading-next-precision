@@ -5,14 +5,14 @@ import CloseIcon from "@mui/icons-material/Close";
 import ContentCopyIcon from "@mui/icons-material/ContentCopy";
 import DeleteIcon from "@mui/icons-material/DeleteOutline";
 import SwapVertIcon from "@mui/icons-material/SwapVert";
-import { Box, IconButton, Paper, Tooltip, Typography } from "@mui/material";
+import { Box, Button, IconButton, Paper, Tooltip, Typography } from "@mui/material";
 import { useEffect } from "react";
 
 import tradePlan, { type TradePlan } from "@/lib/system/utils/ui/trade-plan";
 
 const ACTION_SX = { p: 0.5, "& svg": { fontSize: 17 } } as const;
 
-function LevelRow({
+export function LevelRow({
   kind,
   label,
   color,
@@ -65,6 +65,7 @@ export default function TradePlanPanel({
   onChange,
   onRemove,
   onClose,
+  onOpenPosition,
 }: {
   plan: TradePlan;
   symbol: string;
@@ -72,6 +73,8 @@ export default function TradePlanPanel({
   onChange: (plan: TradePlan) => void;
   onRemove: () => void;
   onClose: () => void;
+  /** Opens the entry form for this plan; absent while signed out. */
+  onOpenPosition?: () => void;
 }) {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -146,6 +149,23 @@ export default function TradePlanPanel({
       <Typography color="text.secondary" variant="caption">
         Entry from {time(plan.t)} · timeout {time(plan.end)} UTC ({tradePlan.formatSpan(plan.end - plan.t)})
       </Typography>
+      {onOpenPosition && (
+        <Button
+          color={plan.side === "LONG" ? "success" : "error"}
+          onClick={onOpenPosition}
+          size="small"
+          sx={{ mt: 0.5, textTransform: "none" }}
+          title="Review size, rules and the accounting preview. Then open it now at the market price, or arm it to open when the price reaches your entry line inside the box. TP1, SL and the timeout become the position's plan."
+          variant="contained"
+        >
+          Open or arm this {plan.side.toLowerCase()}…
+        </Button>
+      )}
+      {onOpenPosition && (
+        <Typography color="text.secondary" variant="caption">
+          Drawing only: nothing opens until you open or arm it.
+        </Typography>
+      )}
     </Paper>
   );
 }

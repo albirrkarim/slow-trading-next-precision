@@ -1,5 +1,6 @@
 import type { RuntimeContext } from "../types";
 import { pnl } from "@/lib/system/trading";
+import manualPosition from "@/lib/system/trading/manual-position";
 import type {
   AveragingRecommendation,
   EntryRecommendation,
@@ -429,7 +430,8 @@ function updateMonitoringStage(
   context: RuntimeContext,
   position: Position,
 ): void {
-  const accountConfig = context.helper.getAccountConfig(position.account);
+  // BOTH:MANUAL_POSITION_OWN_CONFIG
+  const accountConfig = manualPosition.config.of(context, position);
   const volatilityPoints =
     context.state.vPointsMap[position.symbol.toUpperCase()] ?? [];
   const reasons = getSpeedupReasons({

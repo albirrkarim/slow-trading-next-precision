@@ -9,6 +9,12 @@ import type { RuntimeEngineAdapter } from "@/lib/precision/types";
 import type { FetchKlinesParams } from "@/lib/system/types";
 import type { ProductionAdapterOptions } from "./types";
 
+/** What the market reader needs: an exchange, the time, and optionally a live feed. */
+type ProductionMarketOptions = Pick<
+  ProductionAdapterOptions,
+  "exchange" | "liveFeed" | "signal"
+> & { clock: Pick<ProductionAdapterOptions["clock"], "now"> };
+
 function resolveEndTime(props: FetchKlinesParams, now: number): number {
   return props.endTime ?? now;
 }
@@ -42,7 +48,7 @@ function filterVisibleKlines(
 }
 
 async function fetchKlinesInBatches(
-  options: ProductionAdapterOptions,
+  options: ProductionMarketOptions,
   props: FetchKlinesParams,
   startTime: number,
   endTime: number,
@@ -91,7 +97,7 @@ async function fetchKlinesInBatches(
 
 /** Adapts the exchange's bounded kline API to the runtime market contract. */
 function createMarket(
-  options: ProductionAdapterOptions,
+  options: ProductionMarketOptions,
 ): RuntimeEngineAdapter["market"] {
   return {
     // PROD:MARKET_LIVE_FEED — the feed is optional so the adapter still
@@ -168,7 +174,7 @@ function create(options: ProductionAdapterOptions): RuntimeEngineAdapter {
   };
 }
 
-const adapter = { create } as const;
+const adapter = { create, market: { create: createMarket } } as const;
 
 export default adapter;
 export { adapter };

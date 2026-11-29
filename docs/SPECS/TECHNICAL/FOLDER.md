@@ -167,6 +167,29 @@ code (`dev/backtestPrecision/mcp-tools.ts`, `dev/coins/mcp.ts`) and added to
 the registry by the composition root `src/lib/mcp-server.ts`, which is what
 `pages/api/mcp.ts` and `pages/api/system/mcp-tokens.ts` import.
 
+### `system/alerts/` — manual-trading alerts
+
+`types.ts` — rule, condition, plan, state shapes. `rules.ts` — pure rule
+logic: normalize, evaluate, resolve the suggested plan, describe.
+`message.ts` — the notification text and the `/live` link. Storage is
+`system/storage/alerts.ts`; the rule check is `production/alerts.ts`.
+
+The `/live` page (`components/live/LivePage.tsx`) shows a grid of charts, up
+to 4 columns × 3 rows, chosen with `LayoutPicker.tsx`. Each chart
+(`LiveChart.tsx`) has its own coin, market and timeframe and can be shown
+alone; the indicator stack, alert rules and pending entries are one instance
+shared by all charts. The grid and each chart's selection are kept in the
+browser by `live-layout.ts` (`precision:live-layout:v1`). Drawings are kept
+per coin, so two charts of one coin show the same drawings.
+
+Manual trading has one every-minute loop, `production/manual-loop.ts`,
+started from `src/instrumentation.ts`. Each tick runs
+`production/pending-entries.ts` (armed entries; logic in
+`system/trading/pending-entry.ts`, storage in
+`system/storage/pending-entries.ts`) and then the alert rules. Both read the
+market through `production/manual-market.ts`, which shares the trading
+engine's kline stream.
+
 ### Remaining `system/` modules
 
 `runtime/` — config normalization, effective account config, stage

@@ -1,6 +1,6 @@
 import type { Marker } from "@/lib/system/utils/ui/chart-markers";
 import type { Position } from "@/lib/system/trading";
-import type { TradePlan, TradePlanPoint } from "@/lib/system/utils/ui/trade-plan";
+import type { TradePlan, TradePlanAction, TradePlanPoint } from "@/lib/system/utils/ui/trade-plan";
 
 export type TrajectoryPoint = {
     message?: string;
@@ -153,4 +153,6 @@ export interface ChartProps {
     placingTradePlan?: boolean;
     /** Bar-snapped click point (ms, price) and the bar spacing, ms. */
     onPlaceTradePlan?: (point: TradePlanPoint, stepMs: number) => void;
+    /** A drawing's icon button (edit, close) was clicked. */
+    onTradePlanAction?: (plan: TradePlan, action: TradePlanAction) => void;
 }

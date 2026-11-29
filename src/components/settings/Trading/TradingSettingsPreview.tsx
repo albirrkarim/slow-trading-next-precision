@@ -4,7 +4,7 @@ import TradingLivePreview from "@/components/dashboard/entry/TradingLivePreview"
 import type { ConfigDraft, DashboardState } from "../settings-types";
 
 /** Builds the portfolio snapshot owned by the account being edited. */
-function selectAccountPreviewState(
+export function selectAccountPreviewState(
   dashboardState: DashboardState,
   accountSlug: string,
 ): DashboardState {

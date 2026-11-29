@@ -748,6 +748,10 @@ the stopLossPercent and takeProfitPercent anchor is based on the pure price (unl
 
 On the TP it must be hasHitTargetZone.
 
+A `takeProfitPercent` of `0` switches the traditional take profit off: the
+rule then never closes a position. `stopLossPercent` is off when it is `0` or
+unset.
+
 TC: `BOTH:TRADITIONAL_TP_SL`
 
 ### B.4.5 Volatility target-zone TP
@@ -991,17 +995,19 @@ cause an exit.
 
 TC: `BOTH:SL_PLUS`
 
-### B.4.10 Strategy plan exit (TP price, SL price, timeout)
+### B.4.10 Strategy plan exit (TP price, SL price, next volatility point, timeout)
 
 A strategy may attach absolute exit levels to an entry decision
 (`RuntimeEntryDecision.plan`). The shared entry commit copies them onto
-`position.strategy.plan` once, at entry; they never change afterwards:
+`position.strategy.plan` once, at entry. Nothing in the engine changes them
+afterwards; only the operator can, from `/live` (B.5.7):
 
 ```ts
 plan?: {
   tp?: number;  // take-profit price
   sl?: number;  // stop-loss price
   exp?: number; // timeout, ms
+  vp?: number;  // close on a volatility point newer than this pivot time, ms
 }
 ```
 
@@ -1017,7 +1023,17 @@ order:
 
 - `sl`: LONG mark `<= sl`, SHORT mark `>= sl` → `closed.reason = "PLAN_SL"`
 - `tp`: LONG mark `>= tp`, SHORT mark `<= tp` → `closed.reason = "PLAN_TP"`
+- `vp`: the coin's latest volatility point has a pivot time `> vp` →
+  `closed.reason = "PLAN_VPOINT"`
 - `exp`: current time `>= exp` → `closed.reason = "PLAN_TIMEOUT"`
+
+`vp` is the "close on the next volatility point" exit. It fires for a top or
+a bottom alike and regardless of PnL. It holds the pivot time of the latest
+point that existed at entry, not the entry time: a pivot is stamped with the
+time of its extreme, so a point confirmed after entry can carry a pivot time
+before it and must still count as new. Because exit is checked before
+averaging, a position with `vp` never averages: the point that would trigger
+averaging closes it first.
 
 The levels are checked on each monitoring pass, so a close happens on the
 first pass at or past a level and fills at that pass's mark, not exactly at
@@ -1026,3 +1042,249 @@ the level. The account's exit rules (`takeProfitPercent`, `stopLossPercent`,
 the position. Averaging does not move plan prices.
 
 TC: `BOTH:STRATEGY_PLAN_EXIT`
+
+## B.5 Manual positions from /live
+
+The operator can open a position by hand from `/live`. The page never writes
+a position itself: it sends a request and the engine opens the position in a
+serialized manual pass, through the same guard, entry plan, order path, and
+commit as an automatic entry. The position therefore exists in sandbox as a
+simulated fill and in live as a real exchange order; there is no per-trade
+mode choice. Opening the form does nothing until the operator confirms, and
+live asks for a second click.
+
+A request carries the account, direction, margin in USDT, leverage, an
+optional plan (`tp`, `sl`, `exp` — B.4.10), an optional "close on the next
+volatility point" switch (stored as the plan's `vp`, set to the latest
+existing point's pivot time, or `1` when the coin has none), an optional
+note, and a Trading config. The form fills the config from the chosen account's
+Trading settings with averaging off and every exit rule at its off value
+(B.5.4), and lets the operator turn rules on and edit them.
+
+### B.5.1 A manual position runs under its own Trading config
+
+The request's Trading config is frozen onto the position at entry:
+
+```ts
+origin?: "manual";                      // absent on automatic positions
+trading?: RuntimeAccountTradingConfig;  // absent on automatic positions
+```
+
+While `position.trading` is present, sizing, exit rules, averaging, and
+Speedup classification read it and ignore the account's Trading config, so
+editing the account later never changes an open manual position. Positions
+without it keep reading the account's config. Entry-only fields
+(`minEntryAbsLevel`, `maxEntryAbsLevel`, `maxOpenPositions`, `maxLeverage`,
+`entryLegs`, late-entry drift) and notes are not copied; the chosen leverage
+and margin are stored as `exactLeverage` and `maxEntryMargin`.
+
+The position is marked `opened.reason = "MANUAL"` and
+`opened.source = "MANUAL"`. Trade History shows a **Manual** chip and has an
+**Opened by** filter (Anyone / Automatic / Manual).
+
+The margin still passes the shared entry sizing, so the engine may commit
+less than requested when the balance cannot also fund the averaging reserve;
+the form shows the margin the engine would commit before the operator
+confirms.
+
+TC: `BOTH:MANUAL_POSITION_OWN_CONFIG`
+
+### B.5.2 Guards on a manual position
+
+A manual position counts like any other position and keeps the protective
+rules:
+
+- one open position per coin per account, and the account's
+  `maxOpenPositions`;
+- the coin must be in Symbols and above the configured minimum price;
+- Black Swan protection blocks it;
+- the daily PnL stop (`autoEntryDailyPnlLimitUSDT`) blocks it.
+
+It is exempt from the two rules that only describe automatic signals: the
+account's New entries switch, and the forming-counter-vPoint veto (B.3.9).
+It does not need Automatic entry or the runner to be on.
+
+A refusal names its reason. The same check runs as a dry run while the form
+is open, so the operator sees whether the entry would be accepted, and why
+not, before confirming. The plan is validated against the current price: a
+take profit must be on the profit side, a stop loss on the loss side, and a
+timeout in the future.
+
+TC: `BOTH:MANUAL_POSITION_OWN_CONFIG`
+
+TC: `PROD:MANUAL_POSITION_FROM_LIVE`
+
+### B.5.3 Averaging anchor of a manual position
+
+A manual entry has no volatility point that triggered it. Its averaging
+ladder is anchored as follows:
+
+- When the coin's latest volatility point is on the adverse side of the
+  trade (a bottom for LONG, a top for SHORT), the position links to that
+  point: `opened.vPoint` takes its id and level, later deeper points on that
+  side are the averaging steps, and the point is marked used by the account.
+- Otherwise the position starts a fresh ladder at level 0 under its own id
+  (`M_<symbol>_<time>`), and no stored point is consumed.
+
+Everything after entry — averaging steps, the target-point checks, exits —
+follows the normal rules from that anchor.
+
+TC: `BOTH:MANUAL_POSITION_OWN_CONFIG`
+
+### B.5.4 A manual position runs on its plan alone by default
+
+A manual position's config starts with averaging off and every exit rule at
+the value that means "off". The operator turns rules on one by one by giving
+them a value or switching them on; there is no master switch.
+
+| Field | Starting value |
+|---|---|
+| `enableWatchLogic` | `false` — no averaging, and no averaging reserve at entry |
+| `takeProfitPercent` | `0` — traditional take profit off (B.4.4) |
+| `useStopLossPlus` | `false` |
+| `stopLossUSDT` | `0` |
+| `stopLossPercent` | `0` |
+| `volatilityTargetStopLossPercent` | `0` |
+| `volatilityTargetTakeProfitEnabled` | `false` |
+| `exitOnVPointAbsLevel` | `0` |
+| `levelBasedPctDriftStopLoss.enabled` | `false` |
+| `postAverageRescueExit.enabled` | `false` |
+| `postAverageStopLoss.enabled` | `false` |
+
+The grouped rules keep the account's thresholds (or the defaults) so that
+switching one on starts from usable values. Sizing and averaging parameters
+keep the account's values; margin and leverage come from the form.
+
+With everything off, the position closes only through its plan (TP price, SL
+price, next volatility point, timeout — B.4.10), a manual close, or a Black
+Swan emergency exit.
+
+The form's rules section shows which rules are on. It warns when no stop loss
+price is set and neither `stopLossUSDT` nor `stopLossPercent` is on: nothing
+then closes the trade on a loss.
+
+TC: `BOTH:MANUAL_POSITION_PLAN_ONLY`
+
+### B.5.5 /live trading surface
+
+- A drawn plan's panel has **Open position…**, which opens the entry form
+  with the drawing's side, TP1, SL and timeout. Only TP1 becomes the
+  position's take profit; further TP lines are drawing aids.
+- The form shows, before entry: position size, fees, the result at TP and at
+  SL, reward to risk, an approximate liquidation price, a warning when
+  `stopLossUSDT` or `stopLossPercent` would close the trade before the SL
+  line, the engine's dry-run answer (fill price, margin locked, averaging
+  reserve, spendable before → after, averaging start level), and — once
+  averaging or the exit rules are switched on — the same Live Preview as
+  Settings → Trading computed from the form's config.
+- After entry, each of the coin's open positions is a drawing on the chart
+  (B.5.7); there is no separate list of positions.
+- A chip in the page header shows the engine mode (Sandbox or LIVE).
+- On the dashboard's open positions, a manual position carries a **Manual**
+  chip beside its account; an automatic one has none.
+
+TC: `PROD:MANUAL_POSITION_FROM_LIVE`
+
+### B.5.6 Pending entries (armed drawings)
+
+A drawing on `/live` is either a drawing only or an armed pending entry. The
+entry form opens a position now, at the market price, or arms it: the
+position then opens later, when both hold on the same check:
+
+- the time is inside the drawn box (`from` … `to`), and
+- the price is inside the trigger area around the entry price.
+
+The trigger area is the entry price widened by two tolerances the operator
+sets when arming (default 0.5% each):
+
+- **profit side** — the side where a position opened at the entry price
+  would be winning: above it for LONG, below it for SHORT;
+- **adverse side** — the other one.
+
+At least one tolerance must be above 0. TP and SL prices must lie outside the
+trigger area, each on its own side, so a fill anywhere inside the area never
+opens a position that is already past its own exit.
+
+**Saved on the server.** An armed entry is stored in
+`prod/pending-entries.json` with everything needed to open it: account, side,
+margin, leverage, trigger, window, plan, the next-volatility-point option,
+and the position's Trading config (B.5.4). It waits with the browser closed
+and across restarts.
+
+**Checked once a minute**, by the manual-trading loop (the same loop as the
+alert rules), whether or not the trading runner is on. Each waiting entry
+gets exactly one of:
+
+| Situation | Result |
+|---|---|
+| Armed in another mode than the engine runs in | `cancelled` |
+| The window has ended | `expired` |
+| Before the window, price outside the area, or no price this minute | keeps waiting |
+| Inside the window and the area | opens through the engine |
+
+**Bound to its mode.** An entry records the mode it was armed in (sandbox or
+live) and never opens in the other. The mode is checked on every minute's
+check and again inside the engine's serialized pass, from the running
+engine's own mode, immediately before the order.
+
+**Opens like a manual position.** A triggered entry goes through B.5.2: the
+same guard, sizing, order, and commit, as a market order at that minute's
+price. It fires at most once. When it opens it is `filled`; when the engine
+refuses it, it is `refused` with the reason and is not retried.
+
+**On the chart.** A waiting entry is drawn from the server's copy: locked
+(it cannot be dragged), labelled `ARMED`, with its trigger area shaded
+across the box. Local drawings are labelled `DRAWING`. The close button on
+an armed drawing disarms it: the entry is cancelled and its drawing is given
+back for editing.
+
+**Feedback.** A waiting entry is its `ARMED` drawing and a filled one is its
+position's drawing. An entry that ended without a position in the last 24
+hours — refused, expired or cancelled — is listed under the toolbar with the
+reason until the operator dismisses it. Every ending, filled included, also
+sends a `NOTIF_MANUAL_ALERT` notification.
+
+Because the price is read once a minute, a move into the area and back out
+between two checks is missed; a wider area makes that less likely.
+
+TC: `PROD:PENDING_ENTRY`
+
+
+### B.5.7 Open positions on the /live chart
+
+Every open position of the charted coin is drawn on the chart, manual or
+automatic. The box runs from the open to the plan's timeout, or to the
+newest candle when it has none, with the entry line at the fill price and
+the plan's TP and SL when it has them. A position without a plan is drawn
+as its entry line alone.
+
+The label on the entry line shows the side, fill price, account, margin ×
+leverage, PnL as of the engine's last monitoring pass, the time left to the
+timeout, and whether it closes on the next volatility point. A label is kept
+inside the visible chart while any part of its box is in view. Three buttons
+follow the label:
+
+- **Details** opens a dialog with the position (PnL, entry, average entry,
+  margin, size, when it opened), its plan, and the rules it runs under:
+  either its own Trading config saved at a manual entry (B.5.1), or the
+  account's Trading settings. It shows whether averaging is on, the waiting
+  averaging steps, the fills so far, and the exit rules switched on.
+- **Edit** makes the plan draggable like a drawing: the TP line, the SL line
+  and the box's right edge (the timeout). The entry price, the start and the
+  box as a whole do not move. A missing level can be added (1% from the
+  current price; a timeout 4 hours ahead) and an existing one removed. Save
+  replaces the position's `tp`, `sl` and `exp`; `vp` is kept as it is.
+- **Close** asks for confirmation, then closes the whole position at market
+  through the engine's forced exit.
+
+**Changing a plan.** `POST /api/system/manual/plan` runs inside the engine's
+serialized manual pass, so it never interleaves with a monitoring stage. It
+is refused, with the reason, when the position is not open, when no price is
+known for the coin, or when a level would close the position on the next
+pass: a take profit or stop loss on the wrong side of the current price, or
+a timeout that has passed. On success the plan is written to the position
+and persisted; an empty plan is removed. It applies to any open position,
+in sandbox and live alike, and sends no order: plan exits are checked by
+the engine, not placed on the exchange. Backtests are unaffected.
+
+TC: `PROD:MANUAL_POSITION_PLAN_EDIT`

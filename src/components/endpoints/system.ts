@@ -2,6 +2,7 @@ import { SYSTEM_API } from "./constants";
 
 export const systemEndpoints = {
   state: `${SYSTEM_API}/state`,
+  alerts: `${SYSTEM_API}/alerts`,
   features: `${SYSTEM_API}/features`,
   history: `${SYSTEM_API}/history`,
   logs: `${SYSTEM_API}/logs`,
@@ -22,6 +23,9 @@ export const systemEndpoints = {
   manual: {
     entry: `${SYSTEM_API}/manual/entry`,
     exit: `${SYSTEM_API}/manual/exit`,
+    position: `${SYSTEM_API}/manual/position`,
+    pending: `${SYSTEM_API}/manual/pending`,
+    plan: `${SYSTEM_API}/manual/plan`,
     diagnostics: `${SYSTEM_API}/manual/diagnostics`,
   },
   coin: {

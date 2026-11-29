@@ -1,0 +1,213 @@
+import { describe, expect, it } from "vitest";
+
+import type { CoinIndicators, FeatureIndicatorConfig } from "@/lib/features/indicators";
+import alertMessage from "@/lib/system/alerts/message";
+import alertRules from "@/lib/system/alerts/rules";
+import type { ManualAlertRule, ManualAlertSnapshot } from "@/lib/system/alerts/types";
+import alertVPoints from "@/lib/system/alerts/vpoints";
+import type { Kline } from "@/lib/system/types/market";
+import vpoints from "@/lib/system/utils/vpoints";
+
+// PROD:MANUAL_ALERT_RULES
+
+const INDICATORS: FeatureIndicatorConfig[] = [
+  { atrLength: 10, factor: 3, id: "st15", interval: "15m", type: "supertrend" },
+  { id: "ema200", interval: "1h", length: 200, source: "close", type: "ema" },
+  { anchor: "month", id: "vwm", interval: "5m", type: "vwap" },
+];
+
+const READINGS: CoinIndicators = {
+  ema: { ema200: { v: 70 } },
+  supertrend: { st15: { d: 1, l: 71 } },
+  vwap: { vwm: { price: 72, stdev: 2 } },
+};
+
+function snapshot(patch: Partial<ManualAlertSnapshot> = {}): ManualAlertSnapshot {
+  return { ind: READINGS, price: 73, vPoint: { l: "B", lvl: -3 }, ...patch };
+}
+
+function rule(patch: Partial<ManualAlertRule> = {}): ManualAlertRule {
+  return {
+    cooldownM: 60,
+    id: "r1",
+    if: [
+      { ind: "st15", is: "up", k: "trend" },
+      { ind: "ema200", k: "price", op: "above" },
+    ],
+    name: "SOL trend aligned",
+    on: true,
+    symbol: "SOL",
+    when: "all",
+    ...patch,
+  };
+}
+
+describe("manual alert rules", () => {
+  it("holds when every condition holds, or any one of them in `any` mode", () => {
+    expect(alertRules.evaluate(rule(), INDICATORS, snapshot()).met).toBe(true);
+    // Price back under the EMA: `all` fails, `any` still holds through the trend.
+    expect(alertRules.evaluate(rule(), INDICATORS, snapshot({ price: 69 })).met).toBe(false);
+    expect(alertRules.evaluate(rule({ when: "any" }), INDICATORS, snapshot({ price: 69 })).met).toBe(true);
+  });
+
+  it("never fires on missing data or without conditions", () => {
+    const warming = alertRules.evaluate(rule(), INDICATORS, snapshot({ ind: undefined }));
+    expect(warming.met).toBe(false);
+    expect(warming.parts.map((part) => part.met)).toEqual([undefined, undefined]);
+    expect(alertRules.evaluate(rule({ if: [] }), INDICATORS, snapshot()).met).toBe(false);
+    // A disabled or deleted indicator reads as no data, not as true.
+    const withoutEma = INDICATORS.filter((item) => item.id !== "ema200");
+    expect(alertRules.evaluate(rule(), withoutEma, snapshot()).met).toBe(false);
+  });
+
+  it("reads VWAP bands and the latest volatility point", () => {
+    const aboveBand = rule({ if: [{ band: 1, ind: "vwm", k: "price", op: "above" }] });
+    expect(alertRules.levelPrice({ band: 1, ind: "vwm" }, INDICATORS, READINGS)).toBe(74);
+    expect(alertRules.evaluate(aboveBand, INDICATORS, snapshot({ price: 73 })).met).toBe(false);
+    expect(alertRules.evaluate(aboveBand, INDICATORS, snapshot({ price: 74.5 })).met).toBe(true);
+
+    const deepBottom = rule({ if: [{ k: "vpoint", min: 3, side: "B" }] });
+    expect(alertRules.evaluate(deepBottom, INDICATORS, snapshot()).met).toBe(true);
+    expect(alertRules.evaluate(deepBottom, INDICATORS, snapshot({ vPoint: { l: "T", lvl: 4 } })).met).toBe(false);
+    expect(alertRules.evaluate(deepBottom, INDICATORS, snapshot({ vPoint: undefined })).met).toBe(false);
+  });
+
+  it("resolves the suggested plan to prices and drops targets on the wrong side", () => {
+    const planned = rule({ plan: { dir: "LONG", expH: 24, sl: { ind: "ema200" }, tp: { pct: 4 } } });
+    expect(alertRules.resolvePlan(planned, INDICATORS, snapshot({ price: 75 }))).toEqual({ dir: "LONG", expH: 24, sl: 70, tp: 78 });
+    // A LONG stop above the price is no stop: it is left out, not suggested.
+    expect(alertRules.resolvePlan(planned, INDICATORS, snapshot({ price: 69 }))).toEqual({ dir: "LONG", expH: 24, tp: 71.76 });
+    const short = rule({ plan: { dir: "SHORT", sl: { pct: 2 }, tp: { band: -1, ind: "vwm" } } });
+    expect(alertRules.resolvePlan(short, INDICATORS, snapshot({ price: 75 }))).toEqual({ dir: "SHORT", sl: 76.5, tp: 70 });
+  });
+
+  it("notifies once per crossing and respects the cooldown", () => {
+    const now = Date.UTC(2026, 10, 29, 12, 0);
+    const base = { now, rule: rule() };
+    expect(alertRules.shouldNotify({ ...base, met: true, previous: undefined })).toBe(true);
+    expect(alertRules.shouldNotify({ ...base, met: false, previous: undefined })).toBe(false);
+    // Still true since the last check: no repeat.
+    expect(alertRules.shouldNotify({ ...base, met: true, previous: { met: true, t: now - 60_000 } })).toBe(false);
+    // Turned true again 30 minutes after the last message: inside the 60-minute cooldown.
+    expect(alertRules.shouldNotify({ ...base, met: true, previous: { met: false, t: now - 30 * 60_000 } })).toBe(false);
+    expect(alertRules.shouldNotify({ ...base, met: true, previous: { met: false, t: now - 61 * 60_000 } })).toBe(true);
+  });
+
+  it("drops malformed rules and conditions on save, and starts with no indicators", () => {
+    const saved = alertRules.normalize({
+      origin: "http://localhost:3010",
+      rules: [
+        { cooldownM: 15, id: "ok", if: [{ ind: "st15", is: "down", k: "trend" }, { k: "nonsense" }], name: " Short setup ", symbol: "sol_usdt" },
+        { name: "no coin" },
+        "not a rule",
+      ],
+    });
+    expect(saved.indicators).toEqual([]);
+    expect(saved.origin).toBe("http://localhost:3010");
+    expect(saved.rules).toEqual([
+      { cooldownM: 15, id: "ok", if: [{ ind: "st15", is: "down", k: "trend" }], name: "Short setup", on: true, symbol: "SOL", when: "all" },
+    ]);
+    expect(alertRules.normalize({ origin: "javascript:alert(1)" }).origin).toBeUndefined();
+    expect(alertRules.indicatorIds(rule({ plan: { dir: "LONG", sl: { ind: "vwm" } } }))).toEqual(["st15", "ema200", "vwm"]);
+  });
+
+  it("writes a message with the conditions, the plan and a /live link that draws it", () => {
+    const evaluation = alertRules.evaluate(rule(), INDICATORS, snapshot());
+    const plan = { dir: "LONG" as const, expH: 24, sl: 70, tp: 76.1 };
+    const { title, message } = alertMessage.build({ evaluation, origin: "https://precision.example", plan, price: 73, rule: rule() });
+
+    expect(title).toBe("[ALERT] SOL LONG · SOL trend aligned");
+    expect(message).toContain("Price: 73");
+    expect(message).toContain("Plan: LONG · TP 76.1 · SL 70 · timeout 24h");
+    expect(message).toContain("Chart: https://precision.example/live?symbol=SOL&dir=LONG&entry=73&tp=76.1&sl=70&expH=24");
+    expect(message).toContain("Nothing was opened.");
+    expect(message.match(/✓/g)).toHaveLength(2);
+  });
+
+  it("detects fresh volatility points like the engine, resuming from its saved state", () => {
+    // A zigzag wide enough to print several 5%-move / 1%-retrace pivots.
+    const closes = [100, 103, 107, 105, 110, 116, 114, 108, 101, 103, 96, 90, 92, 99, 106, 104];
+    const klines = closes.map((close, index) => {
+      const open = index * 300_000;
+      const text = String(close);
+      return [open, text, text, text, text, "1", open + 299_999, "0"] as unknown as Kline;
+    });
+    const source = { mode: "fresh" as const, move: 5, retrace: 1 };
+    const engine = vpoints.detectVPoints({ klines, moveThreshold: 5, retracePercent: 1, symbol: "SOL" });
+    expect(engine.length).toBeGreaterThan(1);
+
+    const whole = alertVPoints.advance({ klines, source, state: undefined, symbol: "SOL" });
+    expect(whole?.last).toMatchObject({ id: engine.at(-1)!.id, l: engine.at(-1)!.l, lvl: engine.at(-1)!.lvl });
+
+    // Fed in two checks — and re-fed candles it has already seen — the result is the same.
+    const first = alertVPoints.advance({ klines: klines.slice(0, 9), source, state: undefined, symbol: "SOL" });
+    const resumed = alertVPoints.advance({ klines: klines.slice(6), source, state: first, symbol: "SOL" });
+    expect(resumed).toEqual(whole);
+    expect(alertVPoints.fromMs(resumed, source, 10 ** 12)).toBe(klines.at(-1)![0] + 300_000);
+
+    // Other thresholds restart the detector instead of continuing the old one.
+    const wider = { mode: "fresh" as const, move: 12, retrace: 1 };
+    expect(alertVPoints.advance({ klines: klines.slice(-2), source: wider, state: whole, symbol: "SOL" })?.key).toBe("12:1");
+    expect(alertRules.normalize({ vp: { mode: "fresh", move: 5, retrace: 1 } }).vp).toEqual(source);
+    expect(alertRules.normalize({ vp: { mode: "fresh", move: 0, retrace: 1 } }).vp).toBeUndefined();
+    expect(alertRules.normalize({ vp: { mode: "stored", move: 5, retrace: 1 } }).vp).toBeUndefined();
+  });
+
+  it("counts the largest rise and drop since the latest volatility point and checks them", () => {
+    const FIVE = 300_000;
+    const kline = (open: number, close: number) =>
+      [open, "0", "0", "0", String(close), "1", open + FIVE - 1, "0"] as unknown as Kline;
+    // A top at 100, formed inside the candle that opens at 10 × 5m.
+    const point = { id: "top1", p: 100, t: 10 * FIVE + 60_000 };
+    expect(alertVPoints.move.fromMs(undefined, point)).toBe(11 * FIVE);
+
+    // The point's own candle is not counted; later closes and the current price are.
+    const first = alertVPoints.move.advance({
+      klines: [kline(10 * FIVE, 120), kline(11 * FIVE, 101), kline(12 * FIVE, 97)],
+      point,
+      price: 96,
+      state: undefined,
+    });
+    expect(first).toEqual({ down: 4, id: "top1", t: 12 * FIVE, up: 1 });
+    expect(alertVPoints.move.fromMs(first, point)).toBe(13 * FIVE);
+
+    // Running maxima: a recovery does not shrink them, and re-fed candles are ignored.
+    const second = alertVPoints.move.advance({
+      klines: [kline(12 * FIVE, 80), kline(13 * FIVE, 99)],
+      point,
+      price: 99.5,
+      state: first,
+    });
+    expect(second).toEqual({ down: 4, id: "top1", t: 13 * FIVE, up: 1 });
+    // A new point restarts them.
+    const next = alertVPoints.move.advance({ klines: [], point: { id: "bot1", p: 90, t: 20 * FIVE }, price: 90.9, state: second });
+    expect(next.id).toBe("bot1");
+    expect(next.down).toBe(0);
+    expect(next.up).toBeCloseTo(1);
+
+    const dropped = rule({ if: [{ dir: "down", k: "vmove", op: "gte", pct: 3 }] });
+    const top = { down: 4, l: "T" as const, lvl: 3, up: 1 };
+    const evaluation = alertRules.evaluate(dropped, INDICATORS, snapshot({ vPoint: top }));
+    expect(evaluation.met).toBe(true);
+    expect(evaluation.parts[0].text).toBe("largest drop since the latest volatility point at least 3% (now 4.00%)");
+    expect(alertRules.evaluate(dropped, INDICATORS, snapshot({ vPoint: { ...top, down: 2.9 } })).met).toBe(false);
+    const quiet = rule({ if: [{ dir: "up", k: "vmove", op: "lte", pct: 0.5 }] });
+    expect(alertRules.evaluate(quiet, INDICATORS, snapshot({ vPoint: top })).met).toBe(false);
+    expect(alertRules.evaluate(quiet, INDICATORS, snapshot({ vPoint: { ...top, up: 0.4 } })).met).toBe(true);
+    // No point, or a point without counted moves: no reading, so it never fires.
+    expect(alertRules.evaluate(dropped, INDICATORS, snapshot({ vPoint: undefined })).met).toBe(false);
+    expect(alertRules.evaluate(dropped, INDICATORS, snapshot()).met).toBe(false);
+
+    // Both volatility-point checks need the point; only this one needs the moves.
+    expect(alertRules.usesVPoints(dropped)).toBe(true);
+    expect(alertRules.usesMoves(dropped)).toBe(true);
+    expect(alertRules.usesMoves(rule({ if: [{ k: "vpoint", min: 3 }] }))).toBe(false);
+    const saved = alertRules.normalize({
+      rules: [{ if: [{ dir: "down", k: "vmove", op: "lte", pct: 1.5 }, { k: "vmove", pct: -1 }, { k: "vmove", pct: 2 }], symbol: "sol" }],
+    });
+    expect(saved.rules[0].if).toEqual([
+      { dir: "down", k: "vmove", op: "lte", pct: 1.5 },
+      { dir: "up", k: "vmove", op: "gte", pct: 2 },
+    ]);
+  });
+});

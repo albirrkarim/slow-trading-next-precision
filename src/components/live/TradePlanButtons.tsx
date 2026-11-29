@@ -40,7 +40,7 @@ export default function TradePlanButtons({
           onClick={() => toggle("LONG")}
           startIcon={<TrendingUpIcon fontSize="small" />}
           sx={{ textTransform: "none" }}
-          title="Draw a long plan (visual only)"
+          title="Draw a long plan, then open it as a position from its panel"
           variant={placing === "LONG" ? "contained" : "outlined"}
         >
           Long
@@ -50,7 +50,7 @@ export default function TradePlanButtons({
           onClick={() => toggle("SHORT")}
           startIcon={<TrendingDownIcon fontSize="small" />}
           sx={{ textTransform: "none" }}
-          title="Draw a short plan (visual only)"
+          title="Draw a short plan, then open it as a position from its panel"
           variant={placing === "SHORT" ? "contained" : "outlined"}
         >
           Short

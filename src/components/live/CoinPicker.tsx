@@ -2,7 +2,7 @@
 
 import { Autocomplete, TextField } from "@mui/material";
 
-import { normalizeCoin } from "./useDashboardHints";
+import { normalizeCoin } from "./useLiveDashboard";
 
 /** Coin input with suggestions; any Binance base symbol can be typed. */
 export default function CoinPicker({

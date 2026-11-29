@@ -53,6 +53,18 @@ const prod = {
   get config() {
     return `${prodDir()}/config.json`;
   },
+  /** Manual-trading alert indicators and rules. */
+  get alerts() {
+    return `${prodDir()}/alerts.json`;
+  },
+  /** Manual positions armed on /live, waiting for their price and time. */
+  get pendingEntries() {
+    return `${prodDir()}/pending-entries.json`;
+  },
+  /** Alert runner memory: indicator running states and per-rule fire state. */
+  get alertsState() {
+    return `${prodDir()}/alerts-state.json`;
+  },
   get notifications() {
     return `${prodDir()}/notifications.json`;
   },

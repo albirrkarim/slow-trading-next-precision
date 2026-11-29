@@ -133,6 +133,13 @@ export default function OpenPositionItem({
               variant="outlined"
             />
 
+            {position.origin === "manual" && (
+              // PROD:MANUAL_POSITION_FROM_LIVE
+              <MetricTooltip title="Opened by you from /live, not by automatic trading. It runs under the rules saved on the position, not the account's Trading settings.">
+                <Chip color="info" label="Manual" size="small" variant="outlined" />
+              </MetricTooltip>
+            )}
+
             {isSpeedupStage && (
               // PROD:SPEEDUP_STAGE
               <MetricTooltip

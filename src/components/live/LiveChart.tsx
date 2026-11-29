@@ -1,6 +1,7 @@
 "use client";
 
-import { Alert, Box, Chip, CircularProgress, Typography } from "@mui/material";
+import NotificationsNoneIcon from "@mui/icons-material/NotificationsNone";
+import { Alert, Badge, Box, Button, Chip, CircularProgress, Snackbar, Typography } from "@mui/material";
 import type { ReactNode } from "react";
 import { useMemo, useRef, useState } from "react";
 
@@ -8,18 +9,32 @@ import CurrencyChart from "@/components/charts/CurrencyChart";
 import { computePricePrecision } from "@/components/charts/CurrencyChart/precision";
 import IndicatorLegend from "@/components/charts/indicators/IndicatorLegend";
 import IndicatorsMenu from "@/components/charts/indicators/IndicatorsMenu";
-import { useChartIndicators } from "@/components/charts/indicators/useChartIndicators";
+import type { ChartIndicatorsApi } from "@/components/charts/indicators/useChartIndicators";
 import { useChartOverlays } from "@/components/charts/indicators/useChartOverlays";
-import { useFillHeight } from "@/components/charts/useFillHeight";
+import { useElementHeight } from "@/components/charts/useElementHeight";
 import type { IntervalKlines } from "@/lib/exchange";
+import pendingEntry from "@/lib/system/trading/pending-entry";
 import type { Kline } from "@/lib/system/types/market";
-import tradePlan, { type TradePlanPoint, type TradePlanSide } from "@/lib/system/utils/ui/trade-plan";
+import tradePlan, {
+  type TradePlanAction,
+  type TradePlanPoint,
+  type TradePlanSide,
+} from "@/lib/system/utils/ui/trade-plan";
 import vpointExcursions from "@/lib/system/utils/ui/vpoint-excursions";
 import vpoints from "@/lib/system/utils/vpoints";
 
+import AlertsDialog from "./alerts/AlertsDialog";
+import type { AlertsApi } from "./alerts/useAlerts";
 import type { LiveMarket } from "./binanceLiveSocket";
+import LivePendingEntries from "./manual/LivePendingEntries";
+import ManualPositionDialog from "./manual/ManualPositionDialog";
+import PositionDetailsDialog from "./manual/PositionDetailsDialog";
+import PositionPlanPanel from "./manual/PositionPlanPanel";
+import { usePositionPlans } from "./manual/usePositionPlans";
+import type { PendingEntriesApi } from "./manual/usePendingEntries";
 import TradePlanButtons from "./TradePlanButtons";
 import TradePlanPanel from "./TradePlanPanel";
+import type { LiveDashboard } from "./useLiveDashboard";
 import { useLiveKlines, type LiveStatus } from "./useLiveKlines";
 import { useTradePlanStore } from "./useTradePlanStore";
 
@@ -32,27 +47,42 @@ const STATUS_CHIP: Record<LiveStatus, { label: string; color: "success" | "warni
 /**
  * One coin/interval live chart: streamed candles, scroll-back history, the
  * shared indicator stack (menu + legend + overlays) and stored vPoints.
- * Mount with a `key` per coin/interval/market for fresh state.
+ * Mount with a `key` per coin/interval/market for fresh state. It fills
+ * the height of its container, so several can share a grid.
  */
 export default function LiveChart({
   symbol,
   interval,
   market,
   controls,
-  engineMovePct,
+  actions,
+  dashboard,
+  indicators,
+  alerts,
+  pending,
 }: {
   symbol: string;
   interval: IntervalKlines;
   market: LiveMarket;
   /** Coin/market/interval pickers rendered at the toolbar's start. */
   controls: ReactNode;
-  /** Engine's vPoint move threshold — the stored points' entry-guard reference. */
-  engineMovePct: number;
+  /** Chart-level buttons rendered at the toolbar's end (e.g. maximize). */
+  actions?: ReactNode;
+  /** Engine state when signed in: threshold, accounts, open positions. */
+  dashboard: LiveDashboard;
+  /** The indicator stack, shared by every chart on the page. */
+  indicators: ChartIndicatorsApi;
+  /** The operator's alert rules, shared by every chart on the page. */
+  alerts: AlertsApi;
+  /** Entries armed on the server, shared by every chart on the page. */
+  pending: PendingEntriesApi;
 }) {
+  // Engine's vPoint move threshold — the stored points' entry-guard reference.
+  const engineMovePct = dashboard.movePct;
   const live = useLiveKlines({ interval, market, symbol });
-  const indicators = useChartIndicators();
   const chartBoxRef = useRef<HTMLDivElement>(null);
-  const height = useFillHeight(chartBoxRef, { enabled: true, fallback: 600, min: 360, reserve: 16 });
+  // The chart box takes whatever height the toolbar and position rows leave.
+  const height = useElementHeight(chartBoxRef, 600);
 
   // Overlays fold closed candles only, so they rebuild when a candle
   // closes or history loads — not on every live tick.
@@ -115,6 +145,70 @@ export default function LiveChart({
     [closedKey],
   );
   const [placing, setPlacing] = useState<TradePlanSide | null>(null);
+  // PROD:MANUAL_POSITION_FROM_LIVE — the coin's open positions are drawn
+  // beside the operator's drawings. Each drawing carries the position's size
+  // and PnL, an edit button (drag its TP, SL and timeout) and a close button.
+  const positions = useMemo(
+    () => (dashboard.state?.openPositions ?? []).filter((position) => position.symbol.toUpperCase() === symbol),
+    [dashboard.state, symbol],
+  );
+  const chartNow = (lastCandle?.time ?? 0) * 1000;
+  const positionPlans = usePositionPlans({
+    decimals: priceDecimals,
+    mark: lastCandle?.close,
+    now: chartNow,
+    onChanged: dashboard.refresh,
+    onSelect: plans.select,
+    positions,
+    state: dashboard.state,
+  });
+  // PROD:PENDING_ENTRY — entries armed on the server draw themselves, locked,
+  // with their trigger area; local drawings are marked as drawings only.
+  const symbolPending = useMemo(
+    () => pending.entries.filter((entry) => entry.symbol === symbol),
+    [pending.entries, symbol],
+  );
+  const pendingPlans = useMemo(
+    () =>
+      symbolPending
+        .filter((entry) => entry.status === "waiting")
+        // The close button on an armed drawing disarms it.
+        .map((entry) => ({
+          ...tradePlan.fromPending({ ...entry, band: pendingEntry.band(entry) }),
+          actions: ["close"] as TradePlanAction[],
+        })),
+    [symbolPending],
+  );
+  const drawnPlans = useMemo(
+    () => [
+      ...plans.plans.map((plan) => (dashboard.state ? { ...plan, tag: "DRAWING" } : plan)),
+      ...positionPlans.plans,
+      ...pendingPlans,
+    ],
+    [dashboard.state, pendingPlans, plans.plans, positionPlans.plans],
+  );
+  const [entryPlanId, setEntryPlanId] = useState<string | null>(null);
+  const entryPlan = plans.plans.find((plan) => plan.id === entryPlanId);
+  const [notice, setNotice] = useState<string | null>(null);
+  // PROD:MANUAL_ALERT_RULES — the operator's own rules for this coin.
+  const [alertsOpen, setAlertsOpen] = useState(false);
+  const activeRules = alerts.draft?.rules.filter((rule) => rule.on && rule.symbol === symbol).length ?? 0;
+  /** Cancels an armed entry and gives its drawing back, ready to edit and re-arm. */
+  const disarm = async (id: string) => {
+    const entry = symbolPending.find((item) => item.id === id);
+    if (!entry) return;
+    const error = await pending.cancel(id);
+    if (error) {
+      setNotice(error);
+      return;
+    }
+    const { band: _band, locked: _locked, tag: _tag, ...drawing } = tradePlan.fromPending({
+      ...entry,
+      band: pendingEntry.band(entry),
+    });
+    plans.add({ ...drawing, id: `d${entry.id}` });
+    setNotice(`${symbol} entry disarmed. Its drawing is back for you to edit or arm again.`);
+  };
   const placePlan = (point: TradePlanPoint, stepMs: number) => {
     if (!placing) return;
     // A new drawing is always shown, even while plans are hidden.
@@ -124,11 +218,25 @@ export default function LiveChart({
   };
 
   return (
-    <Box sx={{ display: "grid", gap: 1 }}>
+    <Box sx={{ display: "flex", flexDirection: "column", gap: 1, height: "100%", minHeight: 0 }}>
       <Box sx={{ alignItems: "center", display: "flex", flexWrap: "wrap", gap: 1 }}>
         {controls}
         <IndicatorsMenu hasVPoints indicators={indicators} />
         <TradePlanButtons disabled={!lastCandle} onPlacingChange={setPlacing} placing={placing} />
+        {dashboard.state && (
+          <Badge badgeContent={activeRules} color="primary">
+            <Button
+              onClick={() => setAlertsOpen(true)}
+              size="small"
+              startIcon={<NotificationsNoneIcon fontSize="small" />}
+              sx={{ height: 34, textTransform: "none" }}
+              title="Your alert rules for this coin: get a message when your own indicator conditions turn true"
+              variant="outlined"
+            >
+              Alerts
+            </Button>
+          </Badge>
+        )}
         <Chip color={chip.color} label={chip.label} size="small" variant="outlined" />
         {live.loadingOlder && (
           <Typography color="text.secondary" variant="caption">
@@ -140,9 +248,18 @@ export default function LiveChart({
             Start of history
           </Typography>
         )}
+        {actions && <Box sx={{ ml: "auto" }}>{actions}</Box>}
       </Box>
       {live.error && <Alert severity="error">{live.error}</Alert>}
-      <Box ref={chartBoxRef} sx={{ position: "relative" }}>
+      {dashboard.state && (
+        <LivePendingEntries
+          decimals={priceDecimals}
+          entries={symbolPending}
+          nameOf={(slug) => dashboard.state?.accounts.find((account) => account.slug === slug)?.name ?? slug}
+          now={chartNow}
+        />
+      )}
+      <Box ref={chartBoxRef} sx={{ flex: 1, minHeight: 120, overflow: "hidden", position: "relative" }}>
         {live.loading && (
           <Box sx={{ display: "flex", justifyContent: "center", left: 0, position: "absolute", right: 0, top: 80, zIndex: 4 }}>
             <CircularProgress />
@@ -150,17 +267,19 @@ export default function LiveChart({
         )}
         <IndicatorLegend
           hasEntryAnchor={false}
-          hasPlan={plans.plans.length > 0}
+          hasPlan={drawnPlans.length > 0}
           hasVPoints
           indicators={indicators}
           sourceCandles={overlays.sourceCandles}
           vPointSource
         />
-        {indicators.config.plan && plans.selected && (
+        <PositionPlanPanel api={positionPlans} decimals={priceDecimals} isLive={dashboard.state?.activeMode === "live"} />
+        {indicators.config.plan && plans.selected && !positionPlans.active && (
           <TradePlanPanel
             decimals={priceDecimals}
             onChange={plans.replace}
             onClose={() => plans.select(null)}
+            onOpenPosition={dashboard.state && lastCandle ? () => setEntryPlanId(plans.selected!.id) : undefined}
             onRemove={() => plans.remove(plans.selected!.id)}
             plan={plans.selected}
             symbol={symbol}
@@ -175,14 +294,84 @@ export default function LiveChart({
           onNearLeftEdge={live.loadOlder}
           onPlaceTradePlan={placePlan}
           onSelectTradePlan={plans.select}
-          onTradePlansChange={plans.setAll}
+          onTradePlanAction={(plan, action) => {
+            if (positionPlans.act(plan, action)) return;
+            if (action === "close" && plan.id.startsWith("pending:")) void disarm(plan.id.slice("pending:".length));
+          }}
+          onTradePlansChange={(next) => {
+            positionPlans.drag(next);
+            // Only the operator's own drawings are stored; positions and armed entries are the server's.
+            plans.setAll(next.filter((plan) => !plan.locked && !plan.anchored).map(({ tag: _tag, ...plan }) => plan));
+          }}
           overlayBands={overlays.overlayBands}
           overlayLines={overlays.overlayLines}
           placingTradePlan={Boolean(placing)}
           selectedTradePlanId={plans.selectedId}
-          tradePlans={indicators.config.plan ? plans.plans : undefined}
+          tradePlans={indicators.config.plan ? drawnPlans : undefined}
         />
       </Box>
+      {entryPlan && dashboard.state && lastCandle && (
+        <ManualPositionDialog
+          decimals={priceDecimals}
+          key={entryPlan.id}
+          mark={lastCandle.close}
+          movePct={engineMovePct}
+          onArm={pending.arm}
+          onArmed={() => {
+            setNotice(`${symbol} entry armed. It is saved on the server and checked every minute.`);
+            // The armed entry now draws itself; the drawing is done.
+            plans.remove(entryPlan.id);
+            setEntryPlanId(null);
+          }}
+          onClose={() => setEntryPlanId(null)}
+          onOpened={(outcome) => {
+            const fill = outcome.position?.opened.price;
+            const preview = outcome.estimate?.markPrice;
+            setNotice(
+              `${symbol} position opened` +
+                (fill ? ` at ${fill.toFixed(priceDecimals)}` : "") +
+                (fill && preview ? ` (preview ${preview.toFixed(priceDecimals)}, ${(((fill - preview) / preview) * 100).toFixed(3)}% apart)` : "") +
+                ".",
+            );
+            // The position's own plan now draws itself; the drawing is done.
+            plans.remove(entryPlan.id);
+            setEntryPlanId(null);
+            void dashboard.refresh();
+          }}
+          plan={entryPlan}
+          state={dashboard.state}
+          symbol={symbol}
+        />
+      )}
+      {positionPlans.active?.mode.kind === "info" && (
+        <PositionDetailsDialog
+          accountName={positionPlans.active.accountName}
+          accountTrading={
+            dashboard.state?.accounts.find((account) => account.slug === positionPlans.active?.position.account)?.trading
+          }
+          decimals={priceDecimals}
+          now={chartNow}
+          onClose={positionPlans.cancel}
+          position={positionPlans.active.position}
+        />
+      )}
+      <AlertsDialog
+        alerts={alerts}
+        chart={{ config: indicators.config, interval }}
+        coins={dashboard.coins}
+        onClose={() => setAlertsOpen(false)}
+        onShowOnChart={(defs) => {
+          indicators.addFromDefs(defs);
+          setNotice("Alert indicators added to the chart.");
+        }}
+        open={alertsOpen}
+        symbol={symbol}
+      />
+      <Snackbar autoHideDuration={8000} onClose={() => setNotice(null)} open={Boolean(notice)}>
+        <Alert onClose={() => setNotice(null)} severity="success" variant="filled">
+          {notice}
+        </Alert>
+      </Snackbar>
     </Box>
   );
 }

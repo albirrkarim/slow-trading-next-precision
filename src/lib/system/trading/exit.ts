@@ -10,6 +10,7 @@ import type {
 } from "../runtime";
 import { systemLog } from "../logging";
 import format from "../utils/format";
+import manualPosition from "./manual-position";
 import planExit from "./plan-exit";
 import pnl from "./pnl";
 import type {
@@ -707,11 +708,13 @@ function evaluateExit(params: {
     };
   }
 
-  // B.3 Strategy plan levels (absolute TP/SL price, timeout) win over the
-  // account's percentage rules when both trigger on the same pass.
+  // B.3 Strategy plan levels (absolute TP/SL price, next volatility point,
+  // timeout) win over the account's percentage rules when both trigger on
+  // the same pass.
   // BOTH:STRATEGY_PLAN_EXIT
   const planHit = planExit.evaluate({
     direction: position.direction,
+    latestVPointT: volatilityPoints.at(-1)?.t,
     plan: position.strategy.plan,
     price,
     t: timeMs,
@@ -723,12 +726,18 @@ function evaluateExit(params: {
         ? (avgEntry - price) / avgEntry
         : (price - avgEntry) / avgEntry;
     const netGain = grossGain - roundTripFeeRatio;
+    // A volatility-point exit is neither target nor stop: its result decides.
     const category =
-      planHit.reason === "PLAN_TP" ? TRADE_MESSAGE.sell.TP : TRADE_MESSAGE.sell.SL;
+      planHit.reason === "PLAN_TP" ||
+      (planHit.reason === "PLAN_VPOINT" && netGain >= 0)
+        ? TRADE_MESSAGE.sell.TP
+        : TRADE_MESSAGE.sell.SL;
     const target =
       planHit.reason === "PLAN_TIMEOUT"
         ? `timeout ${timeMsToReadable(planHit.level)}`
-        : `${planHit.reason === "PLAN_TP" ? "TP" : "SL"} ${planHit.level}`;
+        : planHit.reason === "PLAN_VPOINT"
+          ? `next volatility point ${timeMsToReadable(planHit.level)}`
+          : `${planHit.reason === "PLAN_TP" ? "TP" : "SL"} ${planHit.level}`;
     const reason = `[SELL] ${readableTime} ${category} BOTH:STRATEGY_PLAN_EXIT plan ${target} reached at mark ${price} | Net PnL ${(
       netGain * 100
     ).toFixed(2)}%`;
@@ -1134,8 +1143,12 @@ function evaluateExit(params: {
 
   if (!useSLPlus) {
     // C.4 TRADITIONAL TAKE PROFIT
-    // BOTH:TRADITIONAL_TP_SL
-    if (actualGain >= config.takeProfitPercent / 100 && hasHitTargetZone) {
+    // BOTH:TRADITIONAL_TP_SL — a take profit of 0 means the rule is off.
+    if (
+      config.takeProfitPercent > 0 &&
+      actualGain >= config.takeProfitPercent / 100 &&
+      hasHitTargetZone
+    ) {
       const reason = `${TRADE_MESSAGE.sell.SELL} ${readableTime} - ${
         TRADE_MESSAGE.sell.TP
       } Locked profit at ${(actualGain * 100).toFixed(
@@ -1219,13 +1232,15 @@ function evaluateExit(params: {
   };
 }
 
+/** Shared management settings plus the position's Trading config. */
 function getEffectiveConfig(
   context: RuntimeContext,
-  accountSlug: string,
+  position: Position,
 ): ExitEvaluationConfig {
+  // BOTH:MANUAL_POSITION_OWN_CONFIG
   return {
     ...context.state.config.management,
-    ...context.helper.getAccountConfig(accountSlug),
+    ...manualPosition.config.of(context, position),
   };
 }
 
@@ -1251,7 +1266,7 @@ async function findDecision(
     context.state.vPointsMap[symbol] ?? [],
   );
   const config: ExitEvaluationConfig = {
-    ...getEffectiveConfig(context, position.account),
+    ...getEffectiveConfig(context, position),
     ...options?.config,
   };
   const roundTripFeeRatio = context.adapter.exchange.getRoundTripFeeRate({

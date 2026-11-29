@@ -1,7 +1,11 @@
 import monitoring from "@/lib/precision/monitoring";
 import type {
+  RuntimeManualOpenOutcome,
   RuntimeManualPassResult,
 } from "@/lib/precision/monitoring/manual";
+import type { ManualPositionRequest } from "@/lib/system/trading/manual-position";
+import planExit from "@/lib/system/trading/plan-exit";
+import type { PositionPlan } from "@/lib/system/trading/types";
 import singleton from "./singleton";
 
 function normalizeSymbol(symbol: string): string {
@@ -61,12 +65,113 @@ async function forceExit(params: {
   );
 }
 
+/**
+ * Opens one operator position from /live with its own Trading config, or —
+ * with `dryRun` — only reports what the request would do. Serialized with
+ * the engine's stages; the mode (sandbox or live) is the engine's.
+ */
+async function openPosition(
+  request: ManualPositionRequest,
+  options?: {
+    dryRun?: boolean;
+    /** Open only when the engine runs in this mode (a pending entry's own). */
+    mode?: "live" | "sandbox";
+  },
+): Promise<RuntimeManualOpenOutcome & { modeMismatch?: boolean }> {
+  // PROD:MANUAL_POSITION_FROM_LIVE
+  const runtime = singleton.get();
+  let engineMode: string | undefined;
+  const result = await runtime.runManual(
+    async (context) => {
+      engineMode = context.state.mode;
+      // PROD:PENDING_ENTRY — decided inside the serialized pass, from the
+      // engine's own mode, so nothing can slip in between check and order.
+      if (options?.mode && context.state.mode !== options.mode) return undefined;
+      return monitoring.manual.run(context, {
+        disableEntry: true,
+        dryRun: options?.dryRun,
+        openPositions: [request],
+      });
+    },
+    { overrideRunnerGate: true },
+  );
+  if (!result) {
+    return {
+      accountSlug: request.accountSlug,
+      blockReason: `Armed in ${options?.mode}, but the engine runs in ${engineMode}. A pending entry only opens in the mode it was armed in.`,
+      executed: false,
+      modeMismatch: true,
+      symbol: normalizeSymbol(request.symbol),
+    };
+  }
+  return (
+    result.opened[0] ?? {
+      accountSlug: request.accountSlug,
+      blockReason: "The engine did not evaluate the request.",
+      executed: false,
+      symbol: normalizeSymbol(request.symbol),
+    }
+  );
+}
+
+/**
+ * Replaces the take profit, stop loss and timeout of one open position's
+ * plan, serialized with the engine's stages. A level left out is removed.
+ * The "next volatility point" exit is kept as it is. Refused, with the
+ * reason, when a level would close the position at the current price.
+ */
+async function setPositionPlan(params: {
+  accountSlug: string;
+  symbol: string;
+  direction?: "LONG" | "SHORT";
+  plan: Pick<PositionPlan, "tp" | "sl" | "exp">;
+}): Promise<{ plan?: PositionPlan; error?: string }> {
+  // PROD:MANUAL_POSITION_PLAN_EDIT
+  const symbol = normalizeSymbol(params.symbol);
+  return singleton.get().runManual(
+    async (context) => {
+      const position = context.state.openPositions.find(
+        (item) =>
+          !item.closed &&
+          item.account === params.accountSlug &&
+          item.symbol.toUpperCase() === symbol &&
+          (!params.direction || item.direction === params.direction),
+      );
+      if (!position) return { error: `No open ${symbol} position for this account.` };
+
+      const price = context.state.markPriceMap[symbol]?.price;
+      if (!Number.isFinite(price) || !(Number(price) > 0)) {
+        return { error: `No price available for ${symbol} yet.` };
+      }
+      const { exp, sl, tp } = params.plan;
+      const next = planExit.normalize({ exp, sl, tp, vp: position.strategy.plan?.vp });
+      const error = planExit.invalidReason({
+        direction: position.direction,
+        now: context.state.currentTime,
+        plan: next,
+        price: price as number,
+      });
+      if (error) return { error };
+
+      if (next) position.strategy.plan = next;
+      else delete position.strategy.plan;
+      await context.adapter.onStateChange?.(context, position.account);
+      return { plan: next };
+    },
+    { overrideRunnerGate: true },
+  );
+}
+
 /** Grouped manual operations over the production runtime for API routes. */
 const productionManual = {
   entry: forceEntry,
   exit: forceExit,
+  position: {
+    open: openPosition,
+    setPlan: setPositionPlan,
+  },
 } as const;
 
 export default productionManual;
 export { productionManual };
-export type { RuntimeManualPassResult };
+export type { RuntimeManualOpenOutcome, RuntimeManualPassResult };

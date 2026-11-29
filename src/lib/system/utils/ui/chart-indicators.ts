@@ -7,7 +7,9 @@
 
 import indicators, {
   INDICATOR_INTERVALS,
+  MAX_INDICATORS,
   type EmaSource,
+  type FeatureIndicatorConfig,
   type FeatureIndicatorDefs,
   type FeatureIndicatorInterval,
 } from "@/lib/features/indicators";
@@ -339,6 +341,61 @@ function hasDef(config: ChartIndicatorsConfig, def: FeatureIndicatorDefs[string]
 }
 
 /**
+ * The chart's visible indicators as fixed-timeframe instances for a
+ * server-side list (the alert indicators), skipping ones `existing` already
+ * holds with the same params. An instance that follows the chart's candles
+ * is pinned to `chartInterval`. `skipped` names what could not be carried
+ * over and why.
+ */
+function toInstances(
+  config: ChartIndicatorsConfig,
+  chartInterval: string,
+  existing: FeatureIndicatorConfig[],
+): { added: FeatureIndicatorConfig[]; skipped: string[] } {
+  const added: FeatureIndicatorConfig[] = [];
+  const skipped: string[] = [];
+  const chartSource = INDICATOR_INTERVALS.includes(chartInterval as FeatureIndicatorInterval)
+    ? (chartInterval as FeatureIndicatorInterval)
+    : undefined;
+  const identity = (item: FeatureIndicatorConfig) => `${item.type}:${indicators.config.key(item)}`;
+  const taken = new Set(existing.map(identity));
+
+  const push = (label: string, params: Record<string, unknown>, type: FeatureIndicatorConfig["type"]) => {
+    if (!params.interval) {
+      skipped.push(`${label}: the chart's ${chartInterval} timeframe is not available for alerts`);
+      return;
+    }
+    const all = [...existing, ...added];
+    const instance = { ...indicators.config.create(type, all), ...params } as FeatureIndicatorConfig;
+    if (taken.has(identity(instance))) {
+      skipped.push(`${label}: already in the list`);
+    } else if (all.length >= MAX_INDICATORS) {
+      skipped.push(`${label}: the list is full (${MAX_INDICATORS})`);
+    } else {
+      taken.add(identity(instance));
+      added.push(instance);
+    }
+  };
+
+  for (const item of config.vwaps.filter((entry) => entry.visible)) {
+    const label = vwapLabel(item);
+    if (!GATE_ANCHORS.includes(item.anchor)) {
+      skipped.push(`${label}: only session, week and month anchors work for alerts`);
+      continue;
+    }
+    // A chart-candle VWAP is pinned to the chart timeframe, else the runtime's 5m.
+    push(label, { anchor: item.anchor, interval: vwapSource(item) ?? chartSource ?? "5m" }, "vwap");
+  }
+  for (const item of config.supertrends.filter((entry) => entry.visible)) {
+    push(supertrendLabel(item), { atrLength: item.atrLength, factor: item.factor, interval: item.src ?? chartSource }, "supertrend");
+  }
+  for (const item of config.emas.filter((entry) => entry.visible)) {
+    push(emaLabel(item), { interval: item.src ?? chartSource, length: item.length, source: item.source }, "ema");
+  }
+  return { added, skipped };
+}
+
+/**
  * Chart instances mirroring captured feature definitions not already on
  * the chart — each folds the same candle interval the runtime did, so the
  * overlay shows what the gates saw.
@@ -549,6 +606,7 @@ const chartIndicators = {
   hasDef,
   load,
   sourceRequests,
+  toInstances,
   vPointSource: {
     DEFAULT: DEFAULT_VPOINT_SOURCE,
     label: vPointSourceLabel,

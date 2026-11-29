@@ -63,7 +63,7 @@ export default function ExitStrategyReference({
         </Typography>
         <SettingsInfoField
           fullWidth
-          info="Target profit percentage for automatic exits. Example: long entry at 100 and TP 5 targets about 105 before fees; short entry at 100 targets about 95."
+          info="Target profit percentage for automatic exits. Example: long entry at 100 and TP 5 targets about 105 before fees; short entry at 100 targets about 95. Set 0 to switch the traditional take profit off."
           label="Take Profit %"
           onChange={(event) =>
             updateTradingConfig({
@@ -349,7 +349,13 @@ export default function ExitStrategyReference({
             behavior="Final fallback when StopLoss+ is off: TP must be reached and the opposite volatility target zone must be confirmed."
             name="Traditional TP fallback"
             number={10}
-            status={stopLossPlusEnabled ? "Disabled by StopLoss+" : "Enabled"}
+            status={
+              stopLossPlusEnabled
+                ? "Disabled by StopLoss+"
+                : takeProfitPct > 0
+                  ? "Enabled"
+                  : "Disabled"
+            }
             tc="BOTH:TRADITIONAL_TP_SL"
           />
         </Box>

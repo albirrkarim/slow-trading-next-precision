@@ -147,6 +147,10 @@ export interface RuntimeAccountTradingConfig {
   minEntryAbsLevel?: number;
   /** Inclusive maximum absolute vPoint level; undefined disables the bound. */
   maxEntryAbsLevel?: number;
+  /**
+   * Profit target shared by SL Plus and the traditional take profit.
+   * `0` switches the traditional take profit off.
+   */
   takeProfitPercent: number;
   useStopLossPlus?: boolean;
   enableWatchLogic?: boolean;

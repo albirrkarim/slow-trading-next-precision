@@ -9,6 +9,8 @@ export interface FilterableTrade {
   closed?: { t?: number; vPoint?: { lvl?: number } };
   exposure?: { marginUsdt?: number };
   opened: { t: number; vPoint?: { lvl?: number } };
+  /** `"manual"` for a position the operator opened from /live. */
+  origin?: "manual";
   pnl?: { netPct?: number; netUsdt?: number; maxDownUsdt?: number };
   /** Entry-feature snapshot — read by the copy-features action only. */
   strategy?: { entry?: { feature?: unknown } };
@@ -100,6 +102,8 @@ interface StoredTradeFilters {
   from?: string;
   metric?: string;
   operator?: string;
+  /** "manual" or "auto"; absent matches both. */
+  origin?: string;
   to?: string;
   value?: string;
 }
@@ -137,7 +141,7 @@ export function writeStoredFilters(
 ): void {
   if (typeof window === "undefined") return;
   try {
-    if (filters.account || filters.from || filters.to || filters.value) {
+    if (filters.account || filters.from || filters.origin || filters.to || filters.value) {
       window.localStorage.setItem(storageKey, JSON.stringify(filters));
     } else {
       window.localStorage.removeItem(storageKey);
@@ -156,6 +160,8 @@ export interface TradeFilters {
   metric?: TradeMetric;
   /** Comparison applied between the metric value and `value`. */
   operator?: TradeOperator;
+  /** Who opened the trade: the operator from /live, or the engine; undefined matches both. */
+  origin?: "manual" | "auto";
   /** Inclusive entry-time upper bound; undefined matches to the end. */
   toMs?: number;
   /** Right-hand side of the metric comparison. */
@@ -163,7 +169,7 @@ export interface TradeFilters {
 }
 
 /**
- * Filters trades by account slug, entry-time bounds, and one composable
+ * Filters trades by account slug, who opened them, entry-time bounds, and one composable
  * metric condition (`metric operator value`, e.g. `entryLevel < 1` keeps
  * level-0 entries). All set filters apply with AND semantics; unset filters
  * match everything. A trade whose metric reads `undefined` never satisfies
@@ -173,7 +179,7 @@ export function filterTradeHistory<T extends FilterableTrade>(
   history: T[],
   filters: TradeFilters,
 ): T[] {
-  const { account, fromMs, metric, operator, toMs, value } = filters;
+  const { account, fromMs, metric, operator, origin, toMs, value } = filters;
   const read = metric ? TRADE_METRICS[metric]?.read : undefined;
   const test = operator ? TRADE_OPERATORS[operator]?.test : undefined;
   const hasCondition =
@@ -181,11 +187,12 @@ export function filterTradeHistory<T extends FilterableTrade>(
     test !== undefined &&
     typeof value === "number" &&
     Number.isFinite(value);
-  if (!account && !hasCondition && fromMs === undefined && toMs === undefined) {
+  if (!account && !origin && !hasCondition && fromMs === undefined && toMs === undefined) {
     return history;
   }
   return history.filter((trade) => {
     if (account && trade.account !== account) return false;
+    if (origin && (trade.origin === "manual") !== (origin === "manual")) return false;
     if (fromMs !== undefined && trade.opened.t < fromMs) return false;
     if (toMs !== undefined && trade.opened.t > toMs) return false;
     if (hasCondition) {

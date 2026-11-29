@@ -7,8 +7,9 @@ import managementAction from "@/lib/system/notification/management";
 import { runtimeLogs, runtimeStorage } from "@/lib/system/storage";
 import type { RuntimeCatalogUpdateInput } from "@/lib/system/storage";
 
-async function loadDashboardState() {
+async function loadDashboardState(options?: { history?: boolean }) {
   return systemDashboard.state.buildCombined({
+    history: options?.history,
     // PROD:DASHBOARD_PERSISTED_BALANCE
     refreshLiveBalance: false,
   });
@@ -25,7 +26,11 @@ export default async function handler(
 
     if (req.method === "GET") {
       res.setHeader("Cache-Control", "no-store");
-      res.status(200).json(await loadDashboardState());
+      // `?history=0` skips the closed-trade files for callers that only need
+      // config, balances and open positions (the /live page polls this).
+      res.status(200).json(
+        await loadDashboardState({ history: req.query.history !== "0" }),
+      );
       return;
     }
 

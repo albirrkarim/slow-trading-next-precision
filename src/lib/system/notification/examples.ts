@@ -210,6 +210,19 @@ function get(
           "Last checked: 2026-08-10T10:15:00.000Z",
         ].join("\n"),
       };
+    case "NOTIF_MANUAL_ALERT":
+      return {
+        title: "[ALERT] SOL LONG · SOL trend aligned",
+        message: [
+          "Rule: SOL trend aligned",
+          "Price: 73.04",
+          "✓ Supertrend 15m · 10 × 3 is up",
+          "✓ price above EMA 1h · 200",
+          "Plan: LONG · TP 76.1 · SL 71.2 · timeout 24h",
+          "Chart: /live?symbol=SOL&dir=LONG&entry=73.04&tp=76.1&sl=71.2&expH=24",
+          "This is only an alert. Nothing was opened.",
+        ].join("\n"),
+      };
     case "NOTIF_BINANCE_COOLDOWN":
       return {
         title: "[BINANCE COOLDOWN] 2 minutes · opens 10 Aug 2026, 17:17 WIB",

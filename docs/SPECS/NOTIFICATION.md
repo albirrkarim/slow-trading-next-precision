@@ -205,3 +205,114 @@ notification dedupe record. Non-transient configuration errors, such as missing
 Telegram credentials, skip retries and are logged immediately.
 
 TC: `PROD:NOTIFICATION_DELIVERY_RETRY`
+
+## Manual alerts
+
+The operator writes alert rules on `/live` (the **Alerts** panel). A rule
+watches one coin and sends a `NOTIF_MANUAL_ALERT` notification when its
+conditions turn true. Rules only notify: they never open, change, or close a
+position.
+
+**Own indicators.** Rules read the operator's own indicator list (VWAP,
+Supertrend, EMA instances, each on a fixed timeframe), saved with the rules.
+It is separate from `management.indicators`: nothing in it reaches automatic
+trading, entry-feature snapshots, or backtests. It uses the same indicator
+definitions and the same fold as the feature feed, so a value means the same
+as on the chart.
+
+**Rule.** A rule has a coin, an on/off switch, `all`/`any`, a list of
+conditions, an optional suggested plan, and a cooldown in minutes.
+Conditions:
+
+- a Supertrend instance points up or down;
+- the price is above or below an indicator level (an EMA, a Supertrend line,
+  or a VWAP optionally ± a number of σ);
+- the coin's latest stored volatility point has reached an absolute level,
+  optionally on one side;
+- the price's largest rise, or largest drop, away from the coin's latest
+  volatility point since it formed is at least, or at most, a percent of
+  the point's price.
+
+**Move since the volatility point.** These are the `↑` and `↓` numbers the
+chart shows on a coin's newest point. The alert runner counts them itself:
+the closes of the 5m candles after the point's own candle, plus the price at
+each check. They are running maxima — they only grow — and restart from 0
+when a new point forms. Because the price at each check counts, they can be
+slightly larger than the chart's, which counts its own candles' closes. The
+check has no reading, and counts as not met, while the coin has no
+volatility point. Combine it with the level check in an `all` rule to name
+the side or level of the point.
+
+**Volatility point source.** Both volatility-point conditions read the
+engine's stored points by default: only coins in Symbols, with the engine's
+thresholds. The operator can switch it to **Detect fresh** with their own
+move and retrace percentages (the same choice as the chart's Volatility
+Points source). The alert runner then runs the engine's detector itself on
+5m closed candles for the coins whose rules check volatility points, for any
+coin, starting 30 days back and resuming from a saved state on each check.
+Changing the thresholds restarts the detector.
+
+**Import from chart.** The Alerts panel can copy the chart's visible
+indicators into the alert list with their settings, plus the chart's
+Volatility Points source while its markers are shown. An indicator that
+follows the chart's candles is fixed to the chart's timeframe at import; one
+on a timeframe alerts cannot use, a VWAP with an anchor other than session,
+week or month, and instances already in the list are skipped with the reason
+shown. VWAP band lines are not copied: a rule chooses its own band.
+
+A condition whose indicator has no reading yet counts as not met, and a rule
+without conditions never fires, so a rule never fires on missing data.
+
+**Alerts dialog.** The Alerts button on a `/live` chart opens a dialog with
+the rules on the left and, on the right, what every rule shares: the alert
+indicator list and the volatility point source. On a narrower window the two
+are stacked, rules first.
+
+- It opens on the chart's coin; a chip per coin that has rules switches to
+  that coin's rules, so any coin's rules can be edited from any chart.
+- A rule can be copied, as a duplicate on its coin or to another coin.
+- Each rule shows its state (true now, not true now, not checked yet, check
+  failed, no checks, off) and can be collapsed to its checks in one
+  sentence. Each check shows how it came out on the latest check and what it
+  reads now (a level, a percent, the latest point). Once a rule's checks are
+  edited, those per-check results are hidden and the rule's status is marked
+  as describing the saved version.
+- Each indicator is one line with the number of rules that read it; its
+  fields open on Edit.
+- Explanations use the dashboard's "?" help icon; the list of check kinds
+  explains each kind in place.
+- Closing with unsaved edits asks to save, discard, or keep editing.
+
+The dialog names the channels an alert is delivered to, and warns when the
+Manual Alert type is off for every enabled channel: rules are still checked,
+but no message is sent. `GET /api/system/alerts` returns those channels as
+`channels`.
+
+**When it notifies.** Rules are checked once a minute, a few seconds after
+the minute closes, on closed candles. A rule notifies when it holds and did
+not hold on the previous check, and its cooldown since the last notification
+has passed. A rule that stays true does not repeat.
+
+**Own runner.** The check runs on its own loop, started at server boot,
+whether or not the trading runner is on. It shares the process-wide kline
+stream and REST backfill with the trading engine, and keeps its own
+indicator running states and per-rule fire state. A failed read for one coin
+is reported on that coin's rules and does not re-fire them on recovery.
+
+**Message.** The notification lists the rule, the price, each condition, the
+suggested plan resolved to prices, and a link to `/live` that opens the coin
+with that plan drawn and selected. A plan target can be a percent from the
+alert price or an indicator level; a target that lands on the wrong side of
+the price is left out. The link uses the site address the rules were last
+saved from.
+
+**Storage.** `prod/alerts.json` holds the indicator list and rules;
+`prod/alerts-state.json` holds the runner's memory. Both are apart from
+`config.json` and `features.json`.
+
+The same notification type also reports how a pending entry ended (filled,
+refused, expired, cancelled) — see TRADING.md B.5.6.
+
+TC: `PROD:MANUAL_ALERT_RULES`
+
+TC: `PROD:MANUAL_ALERT_RUNNER`

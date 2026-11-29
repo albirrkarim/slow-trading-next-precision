@@ -1,5 +1,6 @@
 import positions from "../utils/positions";
 import type { Position } from "@/lib/system/trading";
+import manualPosition from "@/lib/system/trading/manual-position";
 
 import defaultDecision from "../defaultDecision";
 import guard from "../guard";
@@ -56,7 +57,8 @@ async function monitorPosition(context: RuntimeContext, position: Position) {
   }
 
   // C. Averaging
-  const accountConfig = context.helper.getAccountConfig(position.account);
+  // BOTH:MANUAL_POSITION_OWN_CONFIG
+  const accountConfig = manualPosition.config.of(context, position);
   let monitoredPosition = position;
   if (accountConfig.enableWatchLogic) {
     monitoredPosition = (await averaging(context, position)) ?? position;

@@ -3,6 +3,7 @@ import type {
   VolatilityPoint,
 } from "../types/market";
 import type { TradingMode } from "@/lib/exchange/types";
+import type { RuntimeAccountTradingConfig } from "../runtime/types";
 
 export type PositionExecutionMode = "live" | "sandbox";
 export type OrderType = "taker" | "maker";
@@ -207,6 +208,12 @@ export interface PositionPlan {
   sl?: number;
   /** Timeout, ms: closes on the first monitoring pass at or after it. */
   exp?: number;
+  /**
+   * Closes when the coin prints a volatility point newer than this pivot
+   * time (ms) — the next point after entry, top or bottom. Set at entry to
+   * the pivot time of the latest point that existed then.
+   */
+  vp?: number;
 }
 
 export interface PositionPnlPoint {
@@ -293,6 +300,8 @@ export type PositionCloseReason =
   | "PLAN_SL"
   /** `strategy.plan.exp` passed. */
   | "PLAN_TIMEOUT"
+  /** A volatility point newer than `strategy.plan.vp` appeared. */
+  | "PLAN_VPOINT"
   | "UNKNOWN";
 
 export interface PositionCloseEvent {
@@ -359,6 +368,14 @@ export interface Position<TFeature = unknown> {
   direction: PositionDirection;
   /** User-authored note attached to this persisted position or history row. */
   notes?: string;
+  /** `"manual"` when the operator opened it from /live; absent on automatic positions. */
+  origin?: "manual";
+  /**
+   * Trading config frozen at a manual entry. While present, exits, averaging
+   * and stage classification read it instead of the account's Trading
+   * config, so later account edits never change an open manual position.
+   */
+  trading?: RuntimeAccountTradingConfig;
   /** Latest successful production monitoring stage and its classification reason. */
   lastMonitoringStage?: PositionLastMonitoringStage;
   /**

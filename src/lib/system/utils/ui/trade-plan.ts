@@ -20,7 +20,29 @@ export interface TradePlan {
   sl: number;
   /** Take-profit ladder, TP1 first. */
   tp: number[];
+  /** Drawn from an open position or an armed entry: selectable but never draggable. */
+  locked?: boolean;
+  /** Trigger area of an armed (or about-to-be-armed) entry, as prices. */
+  band?: { low: number; high: number };
+  /** Short state shown before the side on the entry label, e.g. "ARMED". */
+  tag?: string;
+  /**
+   * A position's plan being edited: TP, SL and the timeout move, while the
+   * entry price, the start and the box as a whole stay where they are.
+   */
+  anchored?: boolean;
+  /** No stop loss: its line, zone and label are not drawn. */
+  noSl?: boolean;
+  /** No timeout: the box runs to the newest candle and shows no time span. */
+  noEnd?: boolean;
+  /** Replaces the entry label's text (a position shows its account, size and PnL). */
+  info?: string;
+  /** Icon buttons drawn after the entry label. */
+  actions?: TradePlanAction[];
 }
+
+/** An icon button on a drawing: show its details, edit its plan, or close / cancel what it stands for. */
+export type TradePlanAction = "info" | "edit" | "close";
 
 /** Part of a plan a pointer can grab. */
 export type TradePlanHandle =
@@ -168,24 +190,93 @@ function formatSpan(ms: number): string {
 /**
  * Read-only chart plan for a position's `strategy.plan`: entry at the fill,
  * box from the open to the timeout, else the close, else `now`. Undefined
- * unless the plan has both a TP and an SL price.
+ * unless the plan has both a TP and an SL price — or, with `partial`, drawn
+ * for any position with whatever levels its plan has (none included), so an
+ * open position always has a box to act on.
  */
 function fromPosition(
-  position: Pick<Position, "opened" | "strategy"> & Partial<Pick<Position, "direction" | "closed">>,
+  position: Pick<Position, "opened" | "strategy"> & Partial<Pick<Position, "account" | "direction" | "closed">>,
   now: number,
+  options?: { partial?: boolean },
 ): TradePlan | undefined {
   const plan = position.strategy?.plan;
   const entry = position.opened.price;
-  if (plan?.tp === undefined || plan.sl === undefined || !(entry > 0)) return undefined;
-  const side = position.direction ?? (plan.tp >= entry ? "LONG" : "SHORT");
+  if (!(entry > 0)) return undefined;
+  const complete = plan?.tp !== undefined && plan.sl !== undefined;
+  if (!complete && !options?.partial) return undefined;
+  const side = position.direction ?? ((plan?.tp ?? entry) >= entry ? "LONG" : "SHORT");
+  const end = plan?.exp ?? position.closed?.t;
   return {
-    end: plan.exp ?? position.closed?.t ?? now,
+    end: end ?? now,
     entry,
-    id: `position:${position.opened.t}`,
+    id: positionPlanId(position),
+    locked: true,
     side,
-    sl: plan.sl,
+    sl: plan?.sl ?? entry,
     t: position.opened.t,
-    tp: [plan.tp],
+    tp: plan?.tp === undefined ? [] : [plan.tp],
+    ...(plan?.sl === undefined ? { noSl: true } : {}),
+    ...(end === undefined ? { noEnd: true } : {}),
+  };
+}
+
+/** Id of the drawing that stands for a position: stable while it is open. */
+function positionPlanId(position: Pick<Position, "opened"> & Partial<Pick<Position, "account" | "direction">>): string {
+  return ["position", position.account, position.direction, position.opened.t].filter(Boolean).join(":");
+}
+
+/**
+ * Read-only chart plan for an armed entry: the box is its entry window, the
+ * band its trigger area. TP and SL fall back to the band's edges when the
+ * entry has none, so the box always has a height.
+ */
+function fromPending(entry: {
+  id: string;
+  dir: TradePlanSide;
+  entry: number;
+  from: number;
+  to: number;
+  tp?: number;
+  sl?: number;
+  band: { low: number; high: number };
+}): TradePlan {
+  const up = entry.dir === "LONG";
+  return {
+    band: entry.band,
+    end: entry.to,
+    entry: entry.entry,
+    id: `pending:${entry.id}`,
+    locked: true,
+    side: entry.dir,
+    sl: entry.sl ?? (up ? entry.band.low : entry.band.high),
+    t: entry.from,
+    tag: "ARMED",
+    tp: [entry.tp ?? (up ? entry.band.high : entry.band.low)],
+  };
+}
+
+/**
+ * Plan described by an alert link's query (`dir`, `entry`, optional `tp`,
+ * `sl`, `expH`), starting at `now`. Missing targets fall back to the
+ * defaults of a freshly drawn plan; undefined when the query holds no plan.
+ */
+function fromQuery(query: URLSearchParams, now: number): TradePlan | undefined {
+  const dir = query.get("dir");
+  const entry = Number(query.get("entry"));
+  if ((dir !== "LONG" && dir !== "SHORT") || !(entry > 0)) return undefined;
+  const hourMs = 3_600_000;
+  const positive = (key: string) => {
+    const value = Number(query.get(key));
+    return query.has(key) && Number.isFinite(value) && value > 0 ? value : undefined;
+  };
+  const base = create({ price: entry, side: dir, stepMs: hourMs, t: Math.floor(now / 60_000) * 60_000 });
+  const tp = positive("tp");
+  const expH = positive("expH");
+  return {
+    ...base,
+    end: expH ? base.t + expH * hourMs : base.end,
+    sl: positive("sl") ?? base.sl,
+    tp: tp ? [tp] : base.tp,
   };
 }
 
@@ -215,8 +306,11 @@ const tradePlan = {
   drag,
   flip,
   formatSpan,
+  fromPending,
   fromPosition,
+  fromQuery,
   pct,
+  positionPlanId,
   removeTp,
   rr,
   sanitize,

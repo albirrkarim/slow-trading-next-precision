@@ -53,6 +53,11 @@ export function TradeHistoryFilters<T extends FilterableTrade>({
     const [filterAccount, setFilterAccount] = useState(
         storedFilters.account ?? "",
     );
+    const [filterOrigin, setFilterOrigin] = useState<"" | "manual" | "auto">(
+        storedFilters.origin === "manual" || storedFilters.origin === "auto"
+            ? storedFilters.origin
+            : "",
+    );
     const [filterFromDate, setFilterFromDate] = useState(
         storedFilters.from ?? "",
     );
@@ -71,7 +76,7 @@ export function TradeHistoryFilters<T extends FilterableTrade>({
     const { enqueueSnackbar } = useSnackbar();
     const [viewSlot, setViewSlot] = useState<HTMLElement | null>(null);
     const hasFilters = Boolean(
-        filterAccount || filterFromDate || filterToDate || filterValue,
+        filterAccount || filterOrigin || filterFromDate || filterToDate || filterValue,
     );
     const effectiveFilterAccount = accounts.some(
         (account) => account.slug === filterAccount,
@@ -95,6 +100,7 @@ export function TradeHistoryFilters<T extends FilterableTrade>({
                 fromMs: filterFromMs,
                 metric: filterMetric,
                 operator: filterOperator,
+                origin: filterOrigin || undefined,
                 toMs: filterToMs,
                 value: filterValueN,
             }),
@@ -103,6 +109,7 @@ export function TradeHistoryFilters<T extends FilterableTrade>({
             effectiveFilterAccount,
             filterMetric,
             filterOperator,
+            filterOrigin,
             filterFromMs,
             filterToMs,
             filterValueN,
@@ -112,6 +119,7 @@ export function TradeHistoryFilters<T extends FilterableTrade>({
         writeStoredFilters(storageKey, {
             account: filterAccount,
             from: filterFromDate,
+            origin: filterOrigin,
             to: filterToDate,
             ...(filterValue !== ""
                 ? {
@@ -126,6 +134,7 @@ export function TradeHistoryFilters<T extends FilterableTrade>({
         filterFromDate,
         filterMetric,
         filterOperator,
+        filterOrigin,
         filterToDate,
         filterValue,
         storageKey,
@@ -193,6 +202,21 @@ export function TradeHistoryFilters<T extends FilterableTrade>({
                         ))}
                     </TextField>
                     <TextField
+                        label="Opened by"
+                        select
+                        size="small"
+                        sx={{ minWidth: { xs: "100%", sm: 130 } }}
+                        title="Automatic: opened by the engine. Manual: opened by you from /live."
+                        value={filterOrigin}
+                        onChange={(event) =>
+                            setFilterOrigin(event.target.value as "" | "manual" | "auto")
+                        }
+                    >
+                        <MenuItem value="">Anyone</MenuItem>
+                        <MenuItem value="auto">Automatic</MenuItem>
+                        <MenuItem value="manual">Manual</MenuItem>
+                    </TextField>
+                    <TextField
                         label="Entry from"
                         size="small"
                         slotProps={{ inputLabel: { shrink: true } }}
@@ -228,6 +252,7 @@ export function TradeHistoryFilters<T extends FilterableTrade>({
                             size="small"
                             onClick={() => {
                                 setFilterAccount("");
+                                setFilterOrigin("");
                                 setFilterFromDate("");
                                 setFilterToDate("");
                                 setFilterMetric("entryLevel");

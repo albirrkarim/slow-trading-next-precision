@@ -143,6 +143,26 @@ export function TradeTableRow({
           />
         </MetricTooltip>
 
+        {row.origin === "manual" && (
+          <MetricTooltip title="Opened by you from /live. It ran under the rules saved on the position, not the account's Trading settings.">
+            <Chip
+              aria-label="Manual position"
+              color="info"
+              label="Manual"
+              size="small"
+              sx={{
+                fontSize: "0.65rem",
+                height: 20,
+                mb: 0.25,
+                ml: 0.5,
+                "& .MuiChip-label": { px: 0.75 },
+              }}
+              tabIndex={0}
+              variant="outlined"
+            />
+          </MetricTooltip>
+        )}
+
         {/* BOTH:TRADE_HISTORY_ROLE_CHIP */}
         {legMeta && (
           <MetricTooltip

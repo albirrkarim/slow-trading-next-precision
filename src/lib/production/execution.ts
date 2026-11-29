@@ -24,6 +24,7 @@ import entryAction, {
   type EntryExecutionResult,
 } from "@/lib/system/trading/entry-action";
 import tradingExit from "@/lib/system/trading/exit";
+import manualPosition from "@/lib/system/trading/manual-position";
 import type { Position } from "@/lib/system/trading";
 
 /** Wait before re-reading the last order when a fill reports no executed qty. */
@@ -46,10 +47,12 @@ function toTradingSymbol(symbol: string): string {
   return symbol.includes("_") ? symbol : `${symbol}_USDT`;
 }
 
-function toEffectiveConfig(context: RuntimeContext, accountSlug: string) {
+/** Shared management settings plus the position's Trading config. */
+function toEffectiveConfig(context: RuntimeContext, position: Position) {
+  // BOTH:MANUAL_POSITION_OWN_CONFIG
   return {
     ...context.state.config.management,
-    ...context.helper.getAccountConfig(accountSlug),
+    ...manualPosition.config.of(context, position),
   };
 }
 
@@ -327,7 +330,7 @@ async function exit(params: {
   const position = decision.position;
   const tradingSymbol = toTradingSymbol(decision.symbol);
   const tradingMode = toExchangeTradingMode(position.tradingMode);
-  const config = toEffectiveConfig(context, decision.accountSlug);
+  const config = toEffectiveConfig(context, position);
   const mark = context.state.markPriceMap[decision.symbol.toUpperCase()];
 
   const closeSide = closeOrderSide(

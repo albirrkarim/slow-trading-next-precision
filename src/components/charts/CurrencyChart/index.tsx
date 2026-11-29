@@ -33,7 +33,7 @@ import { useTradePlans } from "./useTradePlans";
 /** Right margin in live mode — wide enough for an indicator name badge. */
 const LIVE_RIGHT_MARGIN_PX = 120;
 
-export default function CurrencyChart({ data, markers, activePosition, aimPosition, dashedEntryPriceLine = false, tpPrice, slPrice, betterToCloseAt, entryOrders, height = 400, trajectory, trajectoryAnchor, trajectoryDirection, initialVisibleRange, overlayLines, overlayBands, onNearLeftEdge, followLatest = false, tradePlans, selectedTradePlanId, onTradePlansChange, onSelectTradePlan, placingTradePlan = false, onPlaceTradePlan }: ChartProps) {
+export default function CurrencyChart({ data, markers, activePosition, aimPosition, dashedEntryPriceLine = false, tpPrice, slPrice, betterToCloseAt, entryOrders, height = 400, trajectory, trajectoryAnchor, trajectoryDirection, initialVisibleRange, overlayLines, overlayBands, onNearLeftEdge, followLatest = false, tradePlans, selectedTradePlanId, onTradePlansChange, onSelectTradePlan, placingTradePlan = false, onPlaceTradePlan, onTradePlanAction }: ChartProps) {
     const theme = useTheme();
     const chartTextColor = theme.palette.text.secondary;
     const chartGridColor = theme.palette.divider;
@@ -365,6 +365,7 @@ export default function CurrencyChart({ data, markers, activePosition, aimPositi
         onSelect: onSelectTradePlan,
         placing: placingTradePlan,
         onPlace: onPlaceTradePlan,
+        onAction: onTradePlanAction,
     });
 
     const betterCloseLabel =

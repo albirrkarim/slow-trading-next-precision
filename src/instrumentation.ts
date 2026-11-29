@@ -30,6 +30,9 @@ export async function register() {
   void runtime.start(production.factory.create()).catch((error) => {
     console.error("[Precision Runtime] stopped unexpectedly", error);
   });
+  // PROD:MANUAL_ALERT_RUNNER / PROD:PENDING_ENTRY — the manual-trading loop,
+  // independent of the trading runner.
+  production.manualLoop.lifecycle.start();
   // PROD:INSTANCE_IP_CHECK_ON_START
   await runtimeInstanceIp.lifecycle.check();
   resourceMonitor.lifecycle.start();

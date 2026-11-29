@@ -69,6 +69,36 @@ describe("strategy plan exit levels", () => {
     expect(planExit.evaluate({ direction: "LONG", plan: { sl: 101, tp: 99 }, price: 100, t: NOW })?.reason).toBe("PLAN_SL");
   });
 
+  it("closes on the next volatility point, top or bottom, and only on a newer one", () => {
+    const plan = { vp: NOW - 60_000 };
+    const at = (latestVPointT?: number) => planExit.evaluate({ direction: "LONG", latestVPointT, plan, price: 100, t: NOW });
+    // The point that existed at entry, an older one, and a coin without points do nothing.
+    expect(at(NOW - 60_000)).toBeNull();
+    expect(at(NOW - 120_000)).toBeNull();
+    expect(at(undefined)).toBeNull();
+    expect(at(NOW - 30_000)).toEqual({ level: NOW - 30_000, reason: "PLAN_VPOINT" });
+    // SL and TP still win when they trigger on the same pass.
+    expect(planExit.evaluate({ direction: "LONG", latestVPointT: NOW, plan: { ...plan, sl: 101 }, price: 100, t: NOW })?.reason).toBe("PLAN_SL");
+    expect(planExit.normalize({ vp: NOW })).toEqual({ vp: NOW });
+  });
+
+  it("says why a plan cannot be set at the current price", () => {
+    const check = (direction: "LONG" | "SHORT", plan: PositionPlan, price = 100) =>
+      planExit.invalidReason({ direction, now: NOW, plan, price });
+    // Levels on their own sides, a timeout ahead, and an empty plan are fine.
+    expect(check("LONG", { exp: NOW + 1, sl: 95, tp: 110 })).toBeUndefined();
+    expect(check("SHORT", { sl: 105, tp: 90 })).toBeUndefined();
+    expect(check("LONG", {})).toBeUndefined();
+    // A level the price has already reached would close the position on the next pass.
+    expect(check("LONG", { tp: 100 })).toBe("Take profit 100 must be above the current price 100.");
+    expect(check("SHORT", { tp: 101 })).toBe("Take profit 101 must be below the current price 100.");
+    expect(check("LONG", { sl: 100.5 })).toBe("Stop loss 100.5 must be below the current price 100.");
+    expect(check("SHORT", { sl: 99 })).toBe("Stop loss 99 must be above the current price 100.");
+    expect(check("LONG", { exp: NOW })).toBe("The timeout is already in the past.");
+    // The next-volatility-point exit is never a reason to refuse.
+    expect(check("LONG", { vp: NOW - 1 })).toBeUndefined();
+  });
+
   it("drops unusable levels and stores no empty plan", () => {
     expect(planExit.normalize({ exp: Number.NaN, sl: 0, tp: 110 })).toEqual({ tp: 110 });
     expect(planExit.normalize({ sl: -1 })).toBeUndefined();

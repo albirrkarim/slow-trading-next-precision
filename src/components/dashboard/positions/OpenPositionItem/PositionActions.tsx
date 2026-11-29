@@ -7,7 +7,7 @@ import {
   CircularProgress,
 } from "@mui/material";
 import ButtonDialog from "@/components/ui/ButtonDialog";
-import CopyToClipboardIconButton from "@/components/ui/CopyToClipboardIconButton";
+import JsonTreeViewer from "@/components/ui/JsonTreeViewer";
 import type { RuntimeHistoryPosition } from "@/lib/system/trading";
 import type { RuntimeEffectiveConfig } from "@/lib/system/runtime";
 import { getCoinGlassLiquidationMapUrl } from "./format";
@@ -68,24 +68,8 @@ export default function PositionActions({
       >
         {() => (
           <Box sx={{ p: 2 }}>
-            <CopyToClipboardIconButton
-              color="inherit"
-              size="small"
-              tooltipTitle="Copy JSON"
-              aria-label="Copy position JSON"
-              text={JSON.stringify(position, null, 2)}
-            />
-            <Box
-              component="pre"
-              sx={{
-                m: 0,
-                whiteSpace: "pre-wrap",
-                wordBreak: "break-word",
-                fontSize: "0.75rem",
-              }}
-            >
-              {JSON.stringify(position, null, 2)}
-            </Box>
+            {/* Same tree viewer (with its copy button) as trade history's JSON. */}
+            <JsonTreeViewer ariaLabel={`${position.symbol} position JSON tree`} value={position} />
           </Box>
         )}
       </ButtonDialog>

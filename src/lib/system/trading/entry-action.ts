@@ -61,13 +61,19 @@ function getMark(
   return mark;
 }
 
+/**
+ * Shared management settings plus the Trading config the entry is sized
+ * with: the operator's own for a manual position, else the account's.
+ */
 function getEffectiveConfig(
   context: RuntimeContext,
-  accountSlug: string,
+  decision: RuntimeEntryDecision,
 ): EntryExecutionConfig {
+  // BOTH:MANUAL_POSITION_OWN_CONFIG
   return {
     ...context.state.config.management,
-    ...context.helper.getAccountConfig(accountSlug),
+    ...(decision.trading ??
+      context.helper.getAccountConfig(decision.accountSlug)),
   };
 }
 
@@ -318,7 +324,7 @@ function planAttempt(
     };
   }
 
-  const config = getEffectiveConfig(context, decision.accountSlug);
+  const config = getEffectiveConfig(context, decision);
   const { balance, spendable } = getSpendableBalance(
     context,
     decision.accountSlug,
@@ -521,10 +527,12 @@ function applyFill(
         maxDownPct: plan.signal.maxDownPct,
         maxUpPct: plan.signal.maxUpPct,
       },
-      reason: "COMMON",
-      source: context.state.config.runtime.entrySignalBypass
-        ? "BYPASS"
-        : undefined,
+      reason: decision.trading ? "MANUAL" : "COMMON",
+      source: decision.trading
+        ? "MANUAL"
+        : context.state.config.runtime.entrySignalBypass
+          ? "BYPASS"
+          : undefined,
       message: fill.message ?? decision.message,
       price: fill.price,
     },
@@ -557,6 +565,12 @@ function applyFill(
       netUsdt: 0,
     },
   };
+  // BOTH:MANUAL_POSITION_OWN_CONFIG — the operator's config travels with the
+  // position, so exits and averaging never read the account's.
+  if (decision.trading) {
+    position.origin = "manual";
+    position.trading = decision.trading;
+  }
 
   if (context.state.mode === "backtest") {
     systemLog.info(

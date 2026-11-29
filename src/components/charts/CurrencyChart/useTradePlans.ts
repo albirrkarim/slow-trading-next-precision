@@ -5,12 +5,16 @@ import { useEffect, useMemo, useRef } from "react";
 
 import tradePlan, {
   type TradePlan,
+  type TradePlanAction,
   type TradePlanHandle,
   type TradePlanPoint,
 } from "@/lib/system/utils/ui/trade-plan";
 
 import { TradePlanPrimitive } from "./TradePlanPrimitive";
 import type { CandlePoint } from "./types";
+
+/** Parts of a position being edited that stay put. */
+const ANCHORED_FIXED = new Set<TradePlanHandle["kind"]>(["body", "entry", "start"]);
 
 /** Pointer travel (px) under which a press on empty chart counts as a click. */
 const CLICK_SLOP_PX = 4;
@@ -42,6 +46,7 @@ export function useTradePlans({
   onSelect,
   placing,
   onPlace,
+  onAction,
 }: {
   chartRef: { current: IChartApi | null };
   seriesRef: { current: ISeriesApi<any> | null };
@@ -53,14 +58,16 @@ export function useTradePlans({
   onSelect: ((id: string | null) => void) | undefined;
   placing: boolean;
   onPlace: ((point: TradePlanPoint, stepMs: number) => void) | undefined;
+  /** A drawing's icon button was clicked. */
+  onAction: ((plan: TradePlan, action: TradePlanAction) => void) | undefined;
 }) {
   const enabled = Boolean(plans);
   const editable = enabled && Boolean(onChange);
   const primitiveRef = useRef<TradePlanPrimitive | null>(null);
-  const latest = useRef({ onChange, onPlace, onSelect, placing, plans });
+  const latest = useRef({ onAction, onChange, onPlace, onSelect, placing, plans });
   useEffect(() => {
-    latest.current = { onChange, onPlace, onSelect, placing, plans };
-  }, [onChange, onPlace, onSelect, placing, plans]);
+    latest.current = { onAction, onChange, onPlace, onSelect, placing, plans };
+  }, [onAction, onChange, onPlace, onSelect, placing, plans]);
 
   useEffect(() => {
     const series = seriesRef.current;
@@ -140,6 +147,21 @@ export function useTradePlans({
       const { x, y } = local(event);
       if (!insidePane(x, y)) return;
       const hit = primitive.pick(x, y);
+      if (hit?.action) {
+        press = null;
+        event.preventDefault();
+        event.stopPropagation();
+        latest.current.onAction?.(hit.plan, hit.action);
+        return;
+      }
+      // A position's plan is the engine's, not a drawing: select, never drag.
+      // While it is being edited, only its TP, SL and timeout can be dragged.
+      const fixed = hit && (hit.plan.locked || (hit.plan.anchored && ANCHORED_FIXED.has(hit.handle.kind)));
+      if (hit && fixed) {
+        press = null;
+        latest.current.onSelect?.(hit.plan.id);
+        return;
+      }
       const from = hit && toPoint(x, y);
       if (!hit || !from) {
         press = { x, y };

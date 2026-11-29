@@ -319,6 +319,13 @@ export interface RuntimeEntryDecision {
    * `"<slug>:<ROLE>"` markers instead.
    */
   vPointUsage?: string[];
+  /**
+   * BOTH:MANUAL_POSITION_OWN_CONFIG — Trading config of an operator entry
+   * from /live. Sizing reads it instead of the account's Trading config and
+   * the commit freezes it onto `position.trading`. Always paired with
+   * `manual: true`.
+   */
+  trading?: RuntimeAccountTradingConfig;
 }
 
 /**

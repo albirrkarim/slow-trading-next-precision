@@ -18,16 +18,44 @@ import type {
   Time,
 } from "lightweight-charts";
 
-import tradePlan, { type TradePlan, type TradePlanHandle } from "@/lib/system/utils/ui/trade-plan";
+import tradePlan, {
+  type TradePlan,
+  type TradePlanAction,
+  type TradePlanHandle,
+} from "@/lib/system/utils/ui/trade-plan";
 
 const ENTRY_COLOR = "#78909c";
 const TP_COLOR = "#26a69a";
 const SL_COLOR = "#ef5350";
+const TRIGGER_COLOR = "#f59e0b";
+const TRIGGER_FILL = "rgba(245, 158, 11, 0.22)";
 const PROFIT_FILL = "rgba(38, 166, 154, 0.16)";
 const LOSS_FILL = "rgba(239, 83, 80, 0.16)";
 const HIT_TOLERANCE_PX = 6;
 const HANDLE_PX = 8;
 const LABEL_FONT = "11px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
+const LABEL_HEIGHT = 16;
+/** Icon buttons after the entry label: square, a little taller than the label. */
+const ACTION_PX = 20;
+const ACTION_GAP_PX = 4;
+const CLOSE_COLOR = "#ef5350";
+/** Material "info", "edit" and "close" glyphs on a 24 × 24 grid. */
+const ACTION_ICON: Record<TradePlanAction, string> = {
+  info: "M11 7h2v2h-2zm0 4h2v6h-2zm1-9C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8z",
+  close: "M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z",
+  edit: "M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34a.996.996 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z",
+};
+
+/** Where an icon button was last drawn, in pane pixels. */
+interface ActionBox {
+  planId: string;
+  action: TradePlanAction;
+  x: number;
+  y: number;
+}
+
+/** Parts of an anchored plan (a position being edited) that do not move. */
+const ANCHORED_FIXED = new Set<TradePlanHandle["kind"]>(["body", "entry", "start"]);
 
 const CURSOR: Record<TradePlanHandle["kind"], string> = {
   body: "move",
@@ -49,6 +77,8 @@ interface PlanGeometry {
 export interface TradePlanHit {
   plan: TradePlan;
   handle: TradePlanHandle;
+  /** The pointer is on one of the plan's icon buttons. */
+  action?: TradePlanAction;
 }
 
 /** Index of the last time ≤ `t` in ascending `times` (binary search). */
@@ -77,6 +107,8 @@ export class TradePlanPrimitive implements ISeriesPrimitive<Time> {
   /** Draggable: shows the time handles and drag cursors. */
   private editable = true;
   private axisViews: ISeriesPrimitiveAxisView[] = [];
+  /** Icon buttons of the last frame, for hit testing. */
+  private actionBoxes: ActionBox[] = [];
   private readonly views: IPrimitivePaneView[] = [
     { renderer: () => this.renderer, zOrder: () => "top" },
   ];
@@ -134,11 +166,18 @@ export class TradePlanPrimitive implements ISeriesPrimitive<Time> {
   hitTest(x: number, y: number): PrimitiveHoveredItem | null {
     const hit = this.editable ? this.pick(x, y) : null;
     if (!hit) return null;
-    return { cursorStyle: CURSOR[hit.handle.kind], externalId: hit.plan.id, zOrder: "top" };
+    const fixed = hit.action || hit.plan.locked || (hit.plan.anchored && ANCHORED_FIXED.has(hit.handle.kind));
+    return { cursorStyle: fixed ? "pointer" : CURSOR[hit.handle.kind], externalId: hit.plan.id, zOrder: "top" };
   }
 
   /** Plan part under the pane point (x, y), selected plan first. */
   pick(x: number, y: number): TradePlanHit | null {
+    const button = this.actionBoxes.find(
+      (box) => x >= box.x && x <= box.x + ACTION_PX && y >= box.y && y <= box.y + ACTION_PX,
+    );
+    const owner = button && this.visiblePlans().find((plan) => plan.id === button.planId);
+    if (button && owner) return { action: button.action, handle: { kind: "body" }, plan: owner };
+
     const plans = this.visiblePlans().reverse();
     plans.sort((a, b) => Number(b.id === this.selectedId) - Number(a.id === this.selectedId));
     for (const plan of plans) {
@@ -147,7 +186,7 @@ export class TradePlanPrimitive implements ISeriesPrimitive<Time> {
       const near = (level: number) => Math.abs(y - level) <= HIT_TOLERANCE_PX;
       if (near(g.yEntry) && Math.abs(x - g.left) <= HIT_TOLERANCE_PX) return { handle: { kind: "start" }, plan };
       if (near(g.yEntry) && Math.abs(x - g.right) <= HIT_TOLERANCE_PX) return { handle: { kind: "end" }, plan };
-      if (near(g.ySl)) return { handle: { kind: "sl" }, plan };
+      if (!plan.noSl && near(g.ySl)) return { handle: { kind: "sl" }, plan };
       const tpIndex = g.yTp.findIndex(near);
       if (tpIndex >= 0) return { handle: { index: tpIndex, kind: "tp" }, plan };
       if (near(g.yEntry)) return { handle: { kind: "entry" }, plan };
@@ -206,7 +245,22 @@ export class TradePlanPrimitive implements ISeriesPrimitive<Time> {
       const i = floorIndex(times, t);
       logical = i + (t - times[i]) / (times[i + 1] - times[i]);
     }
-    return this.chart.timeScale().logicalToCoordinate(logical as Logical);
+    return this.logicalToX(logical);
+  }
+
+  /**
+   * Bar position → pane x, also between two bars. The library answers 0 for
+   * any position that is not a whole bar, which would throw a box edge to
+   * the pane's left side, so the fraction is interpolated here.
+   */
+  private logicalToX(logical: number): number | null {
+    const scale = this.chart?.timeScale();
+    if (!scale) return null;
+    const bar = Math.floor(logical);
+    const x = scale.logicalToCoordinate(bar as Logical);
+    if (x === null || bar === logical) return x;
+    const next = scale.logicalToCoordinate((bar + 1) as Logical);
+    return next === null ? x : x + (logical - bar) * (next - x);
   }
 
   private visiblePlans(): TradePlan[] {
@@ -237,7 +291,7 @@ export class TradePlanPrimitive implements ISeriesPrimitive<Time> {
     if (!plan || !series) return [];
     const levels: { price: number; color: string }[] = [
       { color: ENTRY_COLOR, price: plan.entry },
-      { color: SL_COLOR, price: plan.sl },
+      ...(plan.noSl ? [] : [{ color: SL_COLOR, price: plan.sl }]),
       ...plan.tp.map((price) => ({ color: TP_COLOR, price })),
     ];
     return levels.map(({ price, color }) => ({
@@ -252,6 +306,7 @@ export class TradePlanPrimitive implements ISeriesPrimitive<Time> {
     target.useMediaCoordinateSpace(({ context: ctx }) => {
       ctx.font = LABEL_FONT;
       ctx.textBaseline = "middle";
+      this.actionBoxes = [];
       for (const plan of this.visiblePlans()) {
         const g = this.layout(plan);
         if (g) this.drawPlan(ctx, plan, g, plan.id === this.selectedId);
@@ -265,8 +320,10 @@ export class TradePlanPrimitive implements ISeriesPrimitive<Time> {
 
     ctx.fillStyle = PROFIT_FILL;
     ctx.fillRect(g.left, Math.min(g.yEntry, yFar), width, Math.abs(yFar - g.yEntry));
-    ctx.fillStyle = LOSS_FILL;
-    ctx.fillRect(g.left, Math.min(g.yEntry, g.ySl), width, Math.abs(g.ySl - g.yEntry));
+    if (!plan.noSl) {
+      ctx.fillStyle = LOSS_FILL;
+      ctx.fillRect(g.left, Math.min(g.yEntry, g.ySl), width, Math.abs(g.ySl - g.yEntry));
+    }
 
     const lineWidth = selected ? 2 : 1;
     const line = (y: number, color: string) => {
@@ -277,41 +334,104 @@ export class TradePlanPrimitive implements ISeriesPrimitive<Time> {
       ctx.lineTo(g.right, y);
       ctx.stroke();
     };
-    line(g.ySl, SL_COLOR);
+    // Trigger area of an armed entry: the price must be inside it, within
+    // the box's time span, for the entry to open.
+    const yBandLow = plan.band ? this.series?.priceToCoordinate(plan.band.low) : null;
+    const yBandHigh = plan.band ? this.series?.priceToCoordinate(plan.band.high) : null;
+    if (typeof yBandLow === "number" && typeof yBandHigh === "number") {
+      const top = Math.min(yBandLow, yBandHigh);
+      const bandHeight = Math.max(1, Math.abs(yBandLow - yBandHigh));
+      ctx.fillStyle = TRIGGER_FILL;
+      ctx.fillRect(g.left, top, width, bandHeight);
+      ctx.strokeStyle = TRIGGER_COLOR;
+      ctx.lineWidth = 1;
+      ctx.setLineDash([4, 3]);
+      ctx.strokeRect(g.left + 0.5, top + 0.5, width - 1, bandHeight - 1);
+      ctx.setLineDash([]);
+    }
+
+    if (!plan.noSl) line(g.ySl, SL_COLOR);
     g.yTp.forEach((y) => line(y, TP_COLOR));
-    line(g.yEntry, ENTRY_COLOR);
+    line(g.yEntry, plan.band ? TRIGGER_COLOR : ENTRY_COLOR);
 
     const pctText = (price: number) => {
       const value = tradePlan.pct(plan, price);
       return `${value >= 0 ? "+" : "−"}${Math.abs(value).toFixed(2)}%`;
     };
-    const span = tradePlan.formatSpan(plan.end - plan.t);
-    this.label(ctx, `${plan.side} ${this.format(plan.entry)} · ⏱ ${span}`, g.left, g.yEntry, ENTRY_COLOR);
-    this.label(ctx, `SL ${this.format(plan.sl)} ${pctText(plan.sl)}`, g.left, g.ySl, SL_COLOR);
+    const span = plan.noEnd ? "" : ` · ⏱ ${tradePlan.formatSpan(plan.end - plan.t)}`;
+    const entryText = `${plan.tag ? `${plan.tag} ` : ""}${plan.info ?? `${plan.side} ${this.format(plan.entry)}${span}`}`;
+    const entryColor = plan.band ? TRIGGER_COLOR : ENTRY_COLOR;
+    const actions = plan.actions ?? [];
+    const actionsWidth = actions.length * (ACTION_PX + ACTION_GAP_PX);
+    let actionX = this.label(ctx, entryText, g, g.yEntry, entryColor, actionsWidth) + ACTION_GAP_PX;
+    for (const action of actions) {
+      this.actionButton(ctx, action, actionX, g.yEntry - ACTION_PX / 2);
+      this.actionBoxes.push({ action, planId: plan.id, x: actionX, y: g.yEntry - ACTION_PX / 2 });
+      actionX += ACTION_PX + ACTION_GAP_PX;
+    }
+    if (!plan.noSl) this.label(ctx, `SL ${this.format(plan.sl)} ${pctText(plan.sl)}`, g, g.ySl, SL_COLOR);
     plan.tp.forEach((price, i) => {
       const ratio = tradePlan.rr(plan, price);
       const rrText = ratio === undefined ? "" : ` ${ratio.toFixed(2)}R`;
-      this.label(ctx, `TP${i + 1} ${this.format(price)} ${pctText(price)}${rrText}`, g.left, g.yTp[i], TP_COLOR);
+      this.label(ctx, `TP${i + 1} ${this.format(price)} ${pctText(price)}${rrText}`, g, g.yTp[i], TP_COLOR);
     });
 
-    if (selected && this.editable) {
-      this.handle(ctx, g.left, g.yEntry, ENTRY_COLOR);
+    if (selected && this.editable && !plan.locked) {
+      if (!plan.anchored) this.handle(ctx, g.left, g.yEntry, ENTRY_COLOR);
       this.handle(ctx, g.right, g.yEntry, ENTRY_COLOR);
     }
   }
 
-  /** Pill label centered on the level, just inside the box's left edge. */
-  private label(ctx: CanvasRenderingContext2D, text: string, left: number, y: number, color: string): void {
+  /**
+   * Pill label centered on the level, just inside the box's left edge —
+   * or pulled into the pane while the box is partly in view, so a label
+   * (and the `trailing` px of buttons after it) never hides past the pane's
+   * edge. Returns the x where the pill ends.
+   */
+  private label(
+    ctx: CanvasRenderingContext2D,
+    text: string,
+    g: PlanGeometry,
+    y: number,
+    color: string,
+    trailing = 0,
+  ): number {
     const padding = 4;
-    const height = 16;
+    const margin = 4;
     const width = ctx.measureText(text).width + padding * 2;
-    const x = left + HANDLE_PX;
+    const pane = this.chart?.timeScale().width() ?? 0;
+    const inView = pane > 0 && g.right >= 0 && g.left <= pane;
+    const x = inView
+      ? Math.max(margin, Math.min(g.left + HANDLE_PX, pane - width - trailing - margin))
+      : g.left + HANDLE_PX;
     ctx.fillStyle = color;
     ctx.beginPath();
-    ctx.roundRect(x, y - height / 2, width, height, 3);
+    ctx.roundRect(x, y - LABEL_HEIGHT / 2, width, LABEL_HEIGHT, 3);
     ctx.fill();
     ctx.fillStyle = "#ffffff";
     ctx.fillText(text, x + padding, y + 0.5);
+    return x + width;
+  }
+
+  /** A white icon button with its glyph: grey "i" and pencil, red cross to close. */
+  private actionButton(ctx: CanvasRenderingContext2D, action: TradePlanAction, x: number, y: number): void {
+    const color = action === "close" ? CLOSE_COLOR : ENTRY_COLOR;
+    ctx.fillStyle = "#ffffff";
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(x + 0.5, y + 0.5, ACTION_PX - 1, ACTION_PX - 1, 4);
+    ctx.fill();
+    ctx.stroke();
+    // The glyph is drawn on a 24 × 24 grid, scaled to fit inside the button.
+    const inset = 4;
+    const scale = (ACTION_PX - inset * 2) / 24;
+    ctx.save();
+    ctx.translate(x + inset, y + inset);
+    ctx.scale(scale, scale);
+    ctx.fillStyle = color;
+    ctx.fill(new Path2D(ACTION_ICON[action]));
+    ctx.restore();
   }
 
   private handle(ctx: CanvasRenderingContext2D, x: number, y: number, color: string): void {
