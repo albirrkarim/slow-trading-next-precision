@@ -46,8 +46,11 @@ export interface PositionPlansApi {
   error: string | null;
   /** Changes the edit draft (remove a level). */
   change: (update: (draft: TradePlan) => TradePlan) => void;
-  /** Adds a missing level to the draft: 1% from the current price, or 4 hours from now. */
-  add: (level: "tp" | "sl" | "end") => void;
+  /**
+   * Adds a missing level to the draft: TP or SL 1% from the current price, a
+   * timeout 4 hours from now, a TP retrace line halfway from the entry to TP.
+   */
+  add: (level: "tp" | "sl" | "end" | "retrace") => void;
   save: () => Promise<void>;
   /** Saves the position's own Trading config and its next-volatility-point exit. */
   saveRules: (trading: RuntimeAccountTradingConfig, exitOnNextVPoint: boolean) => Promise<void>;
@@ -76,6 +79,7 @@ function describe(position: RuntimeHistoryPosition, accountName: string, decimal
     `${signedUsd(net)} (${pct > 0 ? "+" : pct < 0 ? "−" : ""}${Math.abs(pct).toFixed(2)}%)`,
     plan?.exp !== undefined && (plan.exp > now ? `⏱ ${tradePlan.formatSpan(plan.exp - now)} left` : "timeout due"),
     plan?.vp !== undefined && "closes on the next volatility point",
+    plan?.tpRetracePrice !== undefined && `TP retrace ${plan.tpRetracePrice.toFixed(decimals)}${plan.tpRetraceArmedAt ? " armed" : ""}`,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -185,8 +189,14 @@ export function usePositionPlans({
     if (current?.kind !== "drag") return;
     const dragged = next.find((plan) => plan.id === current.id);
     if (!dragged) return;
-    // Moving the right edge is how a timeout is set.
-    change((draft) => ({ ...dragged, noEnd: dragged.end === draft.end ? draft.noEnd : false }));
+    const saved = position?.strategy.plan;
+    // Moving the right edge is how a timeout is set. A moved retrace line has
+    // to be passed again before it closes anything.
+    change((draft) => ({
+      ...dragged,
+      noEnd: dragged.end === draft.end ? draft.noEnd : false,
+      retraceArmed: dragged.retrace !== undefined && dragged.retrace === saved?.tpRetracePrice && saved?.tpRetraceArmedAt !== undefined,
+    }));
   };
 
   const draft = current?.kind === "drag" ? current.draft : undefined;
@@ -199,10 +209,17 @@ export function usePositionPlans({
           price: mark,
         })
       : undefined;
-  const add = (level: "tp" | "sl" | "end") => {
+  const add = (level: "tp" | "sl" | "end" | "retrace") => {
     const side = position?.direction === "SHORT" ? -1 : 1;
     const away = (direction: 1 | -1) => (mark ?? 0) * (1 + (direction * side * NEW_LEVEL_PCT) / 100);
-    if (level === "end") {
+    if (level === "retrace") {
+      // Halfway from the entry to TP1; without a TP, 1% past the entry on the profit side.
+      change((plan) => ({
+        ...plan,
+        retrace: plan.tp[0] !== undefined ? (plan.entry + plan.tp[0]) / 2 : plan.entry * (1 + (side * NEW_LEVEL_PCT) / 100),
+        retraceArmed: false,
+      }));
+    } else if (level === "end") {
       const end = Math.ceil(Date.now() / 60_000) * 60_000 + NEW_TIMEOUT_MS;
       change((plan) => ({ ...plan, end, noEnd: false }));
     } else if (mark !== undefined) {
@@ -236,6 +253,7 @@ export function usePositionPlans({
             exp: draft.noEnd ? null : draft.end,
             sl: draft.noSl ? null : draft.sl,
             tp: draft.tp[0] ?? null,
+            tpRetracePrice: draft.retrace ?? null,
           },
           symbol: position.symbol,
         }),

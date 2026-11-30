@@ -214,6 +214,14 @@ export interface PositionPlan {
    * the pivot time of the latest point that existed then.
    */
   vp?: number;
+  /**
+   * Take-profit retrace line, a price. It works once the mark has been past
+   * it on the profit side (`tpRetraceArmedAt`); after that a mark back at it
+   * or worse closes the position. The take profit still closes as usual.
+   */
+  tpRetracePrice?: number;
+  /** When a check first saw the mark past `tpRetracePrice` on the profit side, ms. */
+  tpRetraceArmedAt?: number;
 }
 
 export interface PositionPnlPoint {
@@ -302,6 +310,8 @@ export type PositionCloseReason =
   | "PLAN_TIMEOUT"
   /** A volatility point newer than `strategy.plan.vp` appeared. */
   | "PLAN_VPOINT"
+  /** Back at `strategy.plan.tpRetracePrice` after the mark had been past it. */
+  | "PLAN_TP_RETRACE"
   | "UNKNOWN";
 
 export interface PositionCloseEvent {

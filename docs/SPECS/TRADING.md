@@ -1008,6 +1008,8 @@ plan?: {
   sl?: number;  // stop-loss price
   exp?: number; // timeout, ms
   vp?: number;  // close on a volatility point newer than this pivot time, ms
+  tpRetracePrice?: number;   // take-profit retrace line, price
+  tpRetraceArmedAt?: number; // when the mark was first past that line on the profit side, ms
 }
 ```
 
@@ -1023,6 +1025,8 @@ order:
 
 - `sl`: LONG mark `<= sl`, SHORT mark `>= sl` → `closed.reason = "PLAN_SL"`
 - `tp`: LONG mark `>= tp`, SHORT mark `<= tp` → `closed.reason = "PLAN_TP"`
+- `tpRetracePrice`, once armed: LONG mark `<= tpRetracePrice`, SHORT mark
+  `>= tpRetracePrice` → `closed.reason = "PLAN_TP_RETRACE"`
 - `vp`: the coin's latest volatility point has a pivot time `> vp` →
   `closed.reason = "PLAN_VPOINT"`
 - `exp`: current time `>= exp` → `closed.reason = "PLAN_TIMEOUT"`
@@ -1042,6 +1046,23 @@ the level. The account's exit rules (`takeProfitPercent`, `stopLossPercent`,
 the position. Averaging does not move plan prices.
 
 TC: `BOTH:STRATEGY_PLAN_EXIT`
+
+**TP retrace line.** `tpRetracePrice` is a fixed price line, usually between
+the entry and the TP: it locks in part of a move. It does nothing until a
+monitoring pass sees the mark past it on the profit side (LONG above, SHORT
+below); that pass sets `tpRetraceArmedAt` on the open position itself (the
+exit check works on a copy) and the position is saved with it. From then on a
+mark back at the line or worse closes the position with `PLAN_TP_RETRACE`.
+It is not a trailing stop: the line stays where it was set. The TP still
+closes at the TP, and the SL still applies. An armed line places the position
+in Speedup (`TP_RETRACE_ARMED`, "TP retrace line armed"), so it is checked
+every Speedup pass rather than every Standard one. Moving the line from
+`/live` clears `tpRetraceArmedAt`: the new line has to be passed again.
+Like every plan level it is compared with the mark (the latest closed
+candle's close), so a wick past the line does not arm it or close the
+position.
+
+TC: `BOTH:PLAN_TP_RETRACE`
 
 ## B.5 Manual positions from /live
 
@@ -1314,11 +1335,18 @@ follow the label:
   either its own Trading config saved at a manual entry (B.5.1), or the
   account's Trading settings. It shows whether averaging is on, the waiting
   averaging steps, the fills so far, and the exit rules switched on.
-- **Move** makes the plan draggable like a drawing: the TP line, the SL line
-  and the box's right edge (the timeout). The entry price, the start and the
-  box as a whole do not move. A missing level can be added (1% from the
-  current price; a timeout 4 hours ahead) and an existing one removed. Save
-  replaces the position's `tp`, `sl` and `exp`; `vp` is kept as it is.
+- **Move** makes the plan draggable like a drawing: the TP line, the TP
+  retrace line, the SL line and the box's right edge (the timeout). The entry
+  price, the start and the box as a whole do not move. A missing level can be
+  added (TP and SL 1% from the current price; a TP retrace line halfway from
+  the entry to the TP, or 1% past the entry on the profit side without one; a
+  timeout 4 hours ahead) and an existing one removed. Save replaces the
+  position's `tp`, `sl`, `tpRetracePrice` and `exp`; `vp` is kept as it is,
+  and so is the retrace line's arming while the line has not moved.
+- The **TP retrace line** (B.4.10) is drawn in purple, dashed while it waits
+  to be passed and solid once armed, labelled with its price, percent, the
+  USDT result of closing there, and its state. The details dialog shows it
+  with the time it was armed.
 - **Edit** opens the rules editor (B.5.8): averaging, the exit rules and the
   next-volatility-point exit, with the same editors as the entry form.
 - **Close** asks for confirmation, then closes the whole position at market

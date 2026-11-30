@@ -21,7 +21,7 @@ export function LevelRow({
   decimals,
   onRemove,
 }: {
-  kind: "entry" | "sl" | "tp";
+  kind: "entry" | "sl" | "tp" | "retrace";
   label: string;
   color: string;
   price: number;

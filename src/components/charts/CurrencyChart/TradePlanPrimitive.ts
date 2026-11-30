@@ -29,6 +29,8 @@ const ENTRY_COLOR = "#78909c";
 const TP_COLOR = "#26a69a";
 const SL_COLOR = "#ef5350";
 const TRIGGER_COLOR = "#f59e0b";
+/** A position's take-profit retrace line. */
+const RETRACE_COLOR = "#ab47bc";
 const TRIGGER_FILL = "rgba(245, 158, 11, 0.22)";
 const PROFIT_FILL = "rgba(38, 166, 154, 0.16)";
 const LOSS_FILL = "rgba(239, 83, 80, 0.16)";
@@ -63,6 +65,7 @@ const CURSOR: Record<TradePlanHandle["kind"], string> = {
   body: "move",
   end: "ew-resize",
   entry: "ns-resize",
+  retrace: "ns-resize",
   sl: "ns-resize",
   start: "ew-resize",
   tp: "ns-resize",
@@ -74,6 +77,8 @@ interface PlanGeometry {
   yEntry: number;
   ySl: number;
   yTp: number[];
+  /** The take-profit retrace line, when the plan has one in view. */
+  yRetrace: number | null;
 }
 
 export interface TradePlanHit {
@@ -174,6 +179,7 @@ export class TradePlanPrimitive implements ISeriesPrimitive<Time> {
       if (!plan.noSl && near(g.ySl)) return { handle: { kind: "sl" }, plan };
       const tpIndex = g.yTp.findIndex(near);
       if (tpIndex >= 0) return { handle: { index: tpIndex, kind: "tp" }, plan };
+      if (g.yRetrace !== null && near(g.yRetrace)) return { handle: { kind: "retrace" }, plan };
       if (near(g.yEntry)) return { handle: { kind: "entry" }, plan };
       const ys = [g.yEntry, g.ySl, ...g.yTp];
       if (x >= g.left && x <= g.right && y >= Math.min(...ys) && y <= Math.max(...ys)) {
@@ -213,7 +219,8 @@ export class TradePlanPrimitive implements ISeriesPrimitive<Time> {
     const ySl = y(plan.sl);
     const yTp = plan.tp.map(y);
     if (yEntry === null || ySl === null || yTp.some((value) => value === null)) return null;
-    return { left: Math.min(x1, x2), right: Math.max(x1, x2), yEntry, ySl, yTp: yTp as number[] };
+    const yRetrace = plan.retrace === undefined ? null : y(plan.retrace);
+    return { left: Math.min(x1, x2), right: Math.max(x1, x2), yEntry, yRetrace, ySl, yTp: yTp as number[] };
   }
 
   private format(price: number): string {
@@ -228,6 +235,7 @@ export class TradePlanPrimitive implements ISeriesPrimitive<Time> {
       { color: ENTRY_COLOR, price: plan.entry },
       ...(plan.noSl ? [] : [{ color: SL_COLOR, price: plan.sl }]),
       ...plan.tp.map((price) => ({ color: TP_COLOR, price })),
+      ...(plan.retrace === undefined ? [] : [{ color: RETRACE_COLOR, price: plan.retrace }]),
     ];
     return levels.map(({ price, color }) => ({
       backColor: () => color,
@@ -287,6 +295,12 @@ export class TradePlanPrimitive implements ISeriesPrimitive<Time> {
 
     if (!plan.noSl) line(g.ySl, SL_COLOR);
     g.yTp.forEach((y) => line(y, TP_COLOR));
+    // The retrace line is dashed while it waits to be passed, solid once armed.
+    if (g.yRetrace !== null) {
+      if (!plan.retraceArmed) ctx.setLineDash([6, 4]);
+      line(g.yRetrace, RETRACE_COLOR);
+      ctx.setLineDash([]);
+    }
     line(g.yEntry, plan.band ? TRIGGER_COLOR : ENTRY_COLOR);
 
     const pctText = (price: number) => {
@@ -316,6 +330,10 @@ export class TradePlanPrimitive implements ISeriesPrimitive<Time> {
       const rrText = ratio === undefined ? "" : ` ${ratio.toFixed(2)}R`;
       this.label(ctx, `TP${i + 1} ${this.format(price)} ${pctText(price)}${rrText}${usdText(price)}`, g, g.yTp[i], TP_COLOR);
     });
+    if (plan.retrace !== undefined && g.yRetrace !== null) {
+      const state = plan.retraceArmed ? "armed" : "waits to be passed";
+      this.label(ctx, `TP retrace ${this.format(plan.retrace)} ${pctText(plan.retrace)}${usdText(plan.retrace)} · ${state}`, g, g.yRetrace, RETRACE_COLOR);
+    }
 
     if (selected && this.editable && !plan.locked) {
       if (!plan.anchored) this.handle(ctx, g.left, g.yEntry, ENTRY_COLOR);

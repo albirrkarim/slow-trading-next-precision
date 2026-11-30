@@ -28,7 +28,8 @@ type SpeedupStageReason =
   | "STOP_LOSS_PLUS_ARMED"
   | "NEAR_TAKE_PROFIT"
   | "POST_AVERAGE_TARGET_APPROACH"
-  | "TARGET_VPOINT_HIT";
+  | "TARGET_VPOINT_HIT"
+  | "TP_RETRACE_ARMED";
 
 const SPEEDUP_REASON_LABELS: Record<SpeedupStageReason, string> = {
   POSITIVE_PNL_THRESHOLD: "positive PnL threshold",
@@ -37,6 +38,7 @@ const SPEEDUP_REASON_LABELS: Record<SpeedupStageReason, string> = {
   NEAR_TAKE_PROFIT: "near take profit",
   POST_AVERAGE_TARGET_APPROACH: "post-average target approach",
   TARGET_VPOINT_HIT: "target vPoint hit",
+  TP_RETRACE_ARMED: "TP retrace line armed",
 };
 
 function isFiniteNumber(value: unknown): value is number {
@@ -418,6 +420,10 @@ function getSpeedupReasons(params: {
     })
   ) {
     reasons.push("TARGET_VPOINT_HIT");
+  }
+  // BOTH:PLAN_TP_RETRACE — an armed retrace line is checked every Speedup pass.
+  if (params.position.strategy?.plan?.tpRetraceArmedAt !== undefined) {
+    reasons.push("TP_RETRACE_ARMED");
   }
 
   return reasons;

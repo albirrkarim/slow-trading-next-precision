@@ -726,10 +726,10 @@ function evaluateExit(params: {
         ? (avgEntry - price) / avgEntry
         : (price - avgEntry) / avgEntry;
     const netGain = grossGain - roundTripFeeRatio;
-    // A volatility-point exit is neither target nor stop: its result decides.
+    // A volatility-point or TP-retrace exit is neither target nor stop: its result decides.
     const category =
       planHit.reason === "PLAN_TP" ||
-      (planHit.reason === "PLAN_VPOINT" && netGain >= 0)
+      ((planHit.reason === "PLAN_VPOINT" || planHit.reason === "PLAN_TP_RETRACE") && netGain >= 0)
         ? TRADE_MESSAGE.sell.TP
         : TRADE_MESSAGE.sell.SL;
     const target =
@@ -737,7 +737,9 @@ function evaluateExit(params: {
         ? `timeout ${timeMsToReadable(planHit.level)}`
         : planHit.reason === "PLAN_VPOINT"
           ? `next volatility point ${timeMsToReadable(planHit.level)}`
-          : `${planHit.reason === "PLAN_TP" ? "TP" : "SL"} ${planHit.level}`;
+          : planHit.reason === "PLAN_TP_RETRACE"
+            ? `TP retrace ${planHit.level}`
+            : `${planHit.reason === "PLAN_TP" ? "TP" : "SL"} ${planHit.level}`;
     const reason = `[SELL] ${readableTime} ${category} BOTH:STRATEGY_PLAN_EXIT plan ${target} reached at mark ${price} | Net PnL ${(
       netGain * 100
     ).toFixed(2)}%`;

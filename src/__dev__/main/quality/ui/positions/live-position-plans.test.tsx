@@ -95,12 +95,32 @@ describe("position drawings on /live", () => {
     expect(post).toHaveBeenCalledWith(endpoints.system.manual.plan, {
       account: "1",
       direction: "SHORT",
-      plan: { exp: NOW + 6 * HOUR, sl: 70.8, tp: 68 },
+      plan: { exp: NOW + 6 * HOUR, sl: 70.8, tp: 68, tpRetracePrice: null },
       symbol: "SOL",
     });
     expect(onChanged).toHaveBeenCalled();
     expect(hook.result.current.active).toBeUndefined();
     expect(hook.result.current.plans[0].locked).toBe(true);
+  });
+
+  it("adds a TP retrace line halfway to TP, keeps it armed only while it has not moved, and saves it", async () => {
+    // BOTH:PLAN_TP_RETRACE
+    post.mockResolvedValue({ data: { plan: {} } });
+    const { hook } = setup(position({ sl: 71, tp: 68, tpRetraceArmedAt: NOW - HOUR, tpRetracePrice: 69 }));
+    // Drawn from the position, armed.
+    expect(hook.result.current.plans[0]).toMatchObject({ retrace: 69, retraceArmed: true });
+    act(() => void hook.result.current.act(hook.result.current.plans[0], "drag"));
+    const draft = hook.result.current.plans[0];
+    // Moving the line makes it wait to be passed again.
+    act(() => hook.result.current.drag([{ ...draft, retrace: 69.3 }]));
+    expect(hook.result.current.plans[0]).toMatchObject({ retrace: 69.3, retraceArmed: false });
+    // Removing it, then adding it back, puts it halfway from the entry to TP.
+    act(() => hook.result.current.change(({ retrace: _r, retraceArmed: _a, ...plan }) => plan));
+    act(() => hook.result.current.add("retrace"));
+    const added = hook.result.current.plans[0];
+    expect(added.retrace).toBeCloseTo((added.entry + 68) / 2, 6);
+    await act(() => hook.result.current.save());
+    expect(post.mock.calls.at(-1)?.[1]).toMatchObject({ plan: { tp: 68, tpRetracePrice: added.retrace } });
   });
 
   it("removes a level, adds a missing one from the current price, and blocks a plan that would close at once", async () => {

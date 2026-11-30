@@ -1,7 +1,7 @@
 import type { PositionCloseReason, PositionDirection, PositionPlan } from "./types";
 
 export interface PlanExitHit {
-  reason: Extract<PositionCloseReason, "PLAN_TP" | "PLAN_SL" | "PLAN_TIMEOUT" | "PLAN_VPOINT">;
+  reason: Extract<PositionCloseReason, "PLAN_TP" | "PLAN_SL" | "PLAN_TIMEOUT" | "PLAN_VPOINT" | "PLAN_TP_RETRACE">;
   /**
    * The plan level that was reached: a price for TP/SL, the ms deadline for
    * a timeout, the new point's pivot time (ms) for a volatility point.
@@ -23,15 +23,42 @@ function normalize(plan: PositionPlan | undefined): PositionPlan | undefined {
   if (usable(plan.sl)) next.sl = plan.sl;
   if (usable(plan.exp)) next.exp = plan.exp;
   if (usable(plan.vp)) next.vp = plan.vp;
+  if (usable(plan.tpRetracePrice)) {
+    next.tpRetracePrice = plan.tpRetracePrice;
+    if (usable(plan.tpRetraceArmedAt)) next.tpRetraceArmedAt = plan.tpRetraceArmedAt;
+  }
   return Object.keys(next).length ? next : undefined;
 }
 
 /**
- * First plan level reached, checked SL → TP → volatility point → timeout so
- * a mis-ordered plan never books a loss as a take profit. LONG: mark ≤ sl /
- * mark ≥ tp; SHORT mirrors it. The volatility-point exit fires once the
- * coin's latest point has a pivot time after `vp`, whichever side it is on.
- * The timeout fires once `t` reaches `exp`.
+ * BOTH:PLAN_TP_RETRACE — the plan with its take-profit retrace line armed
+ * once the mark is past it on the profit side (LONG above, SHORT below);
+ * the same plan object when nothing changes.
+ */
+function arm({
+  plan,
+  direction,
+  price,
+  t,
+}: {
+  plan: PositionPlan | undefined;
+  direction: PositionDirection;
+  price: number;
+  t: number;
+}): PositionPlan | undefined {
+  const line = plan?.tpRetracePrice;
+  if (!plan || line === undefined || plan.tpRetraceArmedAt !== undefined || !(price > 0)) return plan;
+  const past = direction === "SHORT" ? price < line : price > line;
+  return past ? { ...plan, tpRetraceArmedAt: t } : plan;
+}
+
+/**
+ * First plan level reached, checked SL → TP → TP retrace → volatility point
+ * → timeout so a mis-ordered plan never books a loss as a take profit. LONG:
+ * mark ≤ sl / mark ≥ tp; SHORT mirrors it. An armed TP retrace line closes
+ * at a mark back at it or worse (LONG ≤ line, SHORT ≥ line). The
+ * volatility-point exit fires once the coin's latest point has a pivot time
+ * after `vp`, whichever side it is on. The timeout fires once `t` reaches `exp`.
  */
 function evaluate({
   plan,
@@ -55,6 +82,13 @@ function evaluate({
   }
   if (levels.tp !== undefined && (isLong ? price >= levels.tp : price <= levels.tp)) {
     return { level: levels.tp, reason: "PLAN_TP" };
+  }
+  if (
+    levels.tpRetracePrice !== undefined &&
+    levels.tpRetraceArmedAt !== undefined &&
+    (isLong ? price <= levels.tpRetracePrice : price >= levels.tpRetracePrice)
+  ) {
+    return { level: levels.tpRetracePrice, reason: "PLAN_TP_RETRACE" };
   }
   if (
     levels.vp !== undefined &&
@@ -99,6 +133,6 @@ function invalidReason({
   return undefined;
 }
 
-const planExit = { evaluate, invalidReason, normalize } as const;
+const planExit = { arm, evaluate, invalidReason, normalize } as const;
 
 export default planExit;

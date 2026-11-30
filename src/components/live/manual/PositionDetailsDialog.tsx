@@ -134,6 +134,11 @@ export default function PositionDetailsDialog({
           <Box sx={FACTS_SX}>
             <Fact label="Take profit">{price(plan?.tp)}</Fact>
             <Fact label="Stop loss">{price(plan?.sl)}</Fact>
+            <Fact label="TP retrace line">
+              {plan?.tpRetracePrice === undefined
+                ? price(undefined)
+                : `${price(plan.tpRetracePrice)} · ${plan.tpRetraceArmedAt === undefined ? "waits to be passed" : `armed ${time(plan.tpRetraceArmedAt)}`}`}
+            </Fact>
             <Fact label="Timeout">
               {plan?.exp === undefined
                 ? "none"

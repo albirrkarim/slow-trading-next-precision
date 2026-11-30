@@ -12,6 +12,8 @@ import type { PositionPlansApi } from "./usePositionPlans";
 
 const GAIN = "#26a69a";
 const LOSS = "#ef5350";
+/** The take-profit retrace line, as on the chart. */
+const RETRACE = "#ab47bc";
 /** Bottom left: a position's box sits at the chart's right edge, around now. */
 const PANEL_SX = { bottom: 40, display: "grid", gap: 0.5, left: 8, maxWidth: "calc(100% - 16px)", p: 1, position: "absolute", width: 288, zIndex: 3 } as const;
 
@@ -107,7 +109,7 @@ export default function PositionPlanPanel({
     <Paper elevation={6} sx={PANEL_SX}>
       {header(`Edit ${title}`)}
       <Typography color="text.secondary" variant="caption">
-        Drag the TP and SL lines and the box&apos;s right edge (the timeout) on the chart. The entry does not move.
+        Drag the TP, TP retrace and SL lines and the box&apos;s right edge (the timeout) on the chart. The entry does not move.
       </Typography>
       {draft.tp.length > 0 ? (
         <LevelRow
@@ -121,6 +123,26 @@ export default function PositionPlanPanel({
         />
       ) : (
         <AddButton label="Add a take profit" onClick={() => api.add("tp")} />
+      )}
+      {draft.retrace !== undefined ? (
+        <Box sx={{ display: "grid", gap: 0.25 }}>
+          <LevelRow
+            color={RETRACE}
+            decimals={decimals}
+            kind="retrace"
+            label="TP ret."
+            onRemove={() => api.change(({ retrace: _retrace, retraceArmed: _armed, ...plan }) => plan)}
+            plan={draft}
+            price={draft.retrace}
+          />
+          <Typography color="text.secondary" variant="caption">
+            {draft.retraceArmed
+              ? "Armed: a move back to this line or worse closes the position."
+              : "Once the price has been past this line on the profit side, a move back to it or worse closes the position."}
+          </Typography>
+        </Box>
+      ) : (
+        <AddButton label="Add a TP retrace line" onClick={() => api.add("retrace")} />
       )}
       <LevelRow color="text.secondary" decimals={decimals} kind="entry" label="Entry" plan={draft} price={draft.entry} />
       {!draft.noSl ? (

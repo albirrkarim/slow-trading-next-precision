@@ -11,8 +11,9 @@ function level(value: unknown): number | undefined {
 }
 
 /**
- * PROD:MANUAL_POSITION_PLAN_EDIT — replaces the take profit, stop loss and
- * timeout of one open position's plan. A level left out or null is removed.
+ * PROD:MANUAL_POSITION_PLAN_EDIT — replaces the take profit, stop loss,
+ * TP retrace line and timeout of one open position's plan. A level left out
+ * or null is removed.
  */
 export default async function handler(
   req: NextApiRequest,
@@ -36,7 +37,7 @@ export default async function handler(
     const result = await production.manual.position.setPlan({
       accountSlug,
       direction: rawDirection === "LONG" || rawDirection === "SHORT" ? rawDirection : undefined,
-      plan: { exp: level(plan.exp), sl: level(plan.sl), tp: level(plan.tp) },
+      plan: { exp: level(plan.exp), sl: level(plan.sl), tp: level(plan.tp), tpRetracePrice: level(plan.tpRetracePrice) },
       symbol,
     });
     if (result.error) {

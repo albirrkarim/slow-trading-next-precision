@@ -222,6 +222,12 @@ export default function RuntimeMonitoringSettings({
             name="Target vPoint hit"
             behavior="Enters Speedup after the first post-entry direction-specific target vPoint: TOP for LONG or BOTTOM for SHORT."
           />
+
+          <SettingsRuleAccordion
+            number={7}
+            name="TP retrace line armed"
+            behavior="A manual position whose TP retrace line has been passed on the profit side is checked every Speedup pass, so a move back to the line closes it promptly."
+          />
         </Box>
       </Stack>
 

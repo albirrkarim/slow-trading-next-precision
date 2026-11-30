@@ -4,6 +4,8 @@ import type { RuntimeContext, RuntimeEngineState } from "@/lib/precision/types";
 import type { Position, PositionPlan } from "@/lib/system/trading";
 import tradingExit from "@/lib/system/trading/exit";
 import planExit from "@/lib/system/trading/plan-exit";
+import monitoring from "@/lib/precision/monitoring";
+import positions from "@/lib/precision/utils/positions";
 
 import { createTestPosition } from "../../fixtures/position";
 
@@ -122,6 +124,65 @@ describe("strategy plan exit levels", () => {
     const position = planned({ exp: NOW });
     const decision = await tradingExit.findDecision(makeContext(100, NOW + 60_000), position);
     expect(decision?.tradeDecision.position?.closed?.reason).toBe("PLAN_TIMEOUT");
+  });
+
+  it("arms the TP retrace line once the mark is past it on the profit side", () => {
+    // BOTH:PLAN_TP_RETRACE
+    const plan = { tp: 110, tpRetracePrice: 104 };
+    // Not past it yet: nothing changes (the same object comes back).
+    expect(planExit.arm({ direction: "LONG", plan, price: 104, t: NOW })).toBe(plan);
+    expect(planExit.arm({ direction: "LONG", plan, price: 104.5, t: NOW })).toEqual({ ...plan, tpRetraceArmedAt: NOW });
+    // SHORT: past it means below.
+    const short = { tp: 90, tpRetracePrice: 96 };
+    expect(planExit.arm({ direction: "SHORT", plan: short, price: 97, t: NOW })).toBe(short);
+    expect(planExit.arm({ direction: "SHORT", plan: short, price: 95.5, t: NOW })?.tpRetraceArmedAt).toBe(NOW);
+    // Already armed: kept as it was.
+    const armed = { ...plan, tpRetraceArmedAt: NOW - 1 };
+    expect(planExit.arm({ direction: "LONG", plan: armed, price: 108, t: NOW })).toBe(armed);
+  });
+
+  it("closes at the retrace line or worse only once armed, and TP still closes first", () => {
+    // BOTH:PLAN_TP_RETRACE
+    const waiting = { sl: 95, tp: 110, tpRetracePrice: 104 };
+    expect(planExit.evaluate({ direction: "LONG", plan: waiting, price: 103, t: NOW })).toBeNull();
+    const armed = { ...waiting, tpRetraceArmedAt: NOW - 60_000 };
+    expect(planExit.evaluate({ direction: "LONG", plan: armed, price: 104.1, t: NOW })).toBeNull();
+    expect(planExit.evaluate({ direction: "LONG", plan: armed, price: 104, t: NOW })).toEqual({ level: 104, reason: "PLAN_TP_RETRACE" });
+    expect(planExit.evaluate({ direction: "LONG", plan: armed, price: 110, t: NOW })?.reason).toBe("PLAN_TP");
+    const short = { tp: 90, tpRetraceArmedAt: NOW, tpRetracePrice: 96 };
+    expect(planExit.evaluate({ direction: "SHORT", plan: short, price: 96.2, t: NOW })?.reason).toBe("PLAN_TP_RETRACE");
+    // The arming time is only kept with a line.
+    expect(planExit.normalize({ tp: 110, tpRetraceArmedAt: NOW })).toEqual({ tp: 110 });
+  });
+
+  it("sells at an armed retrace line through the shared exit path", async () => {
+    // BOTH:PLAN_TP_RETRACE
+    const position = planned({ tp: 110, tpRetraceArmedAt: NOW - 60_000, tpRetracePrice: 104 });
+    expect(await tradingExit.findDecision(makeContext(105), position)).toBeNull();
+    const decision = await tradingExit.findDecision(makeContext(103.5), position);
+    expect(decision?.tradeDecision.position?.closed).toMatchObject({ price: 103.5, reason: "PLAN_TP_RETRACE" });
+  });
+
+  it("arms the retrace line on the open position during a monitoring pass", async () => {
+    // BOTH:PLAN_TP_RETRACE — the exit decision works on a copy, so arming
+    // happens on the open position itself and is saved with it.
+    const position = planned({ tp: 110, tpRetracePrice: 104 });
+    const context = makeContext(105);
+    (context.adapter as any).onStateChange = async () => undefined;
+    context.state.openPositions.push(position);
+    await monitoring.position.monitor(context, position);
+    expect(position.strategy.plan?.tpRetraceArmedAt).toBe(NOW);
+    expect(position.lastMonitoringStage?.stage).toBe("speedup");
+  });
+
+  it("checks a position with an armed retrace line every Speedup pass", () => {
+    // BOTH:PLAN_TP_RETRACE
+    const armed = planned({ tpRetraceArmedAt: NOW, tpRetracePrice: 104 });
+    armed.pnl.netPct = 0.2;
+    expect(positions.getSpeedupReasons({ position: armed })).toContain("TP_RETRACE_ARMED");
+    const waiting = planned({ tpRetracePrice: 104 });
+    waiting.pnl.netPct = 0.2;
+    expect(positions.getSpeedupReasons({ position: waiting })).not.toContain("TP_RETRACE_ARMED");
   });
 
   it("leaves positions without a plan to the account rules", async () => {

@@ -20,6 +20,13 @@ export interface TradePlan {
   sl: number;
   /** Take-profit ladder, TP1 first. */
   tp: number[];
+  /**
+   * A position's take-profit retrace line, a price: once the price has been
+   * past it on the profit side, a move back to it closes the position.
+   */
+  retrace?: number;
+  /** The retrace line has been passed and now closes on a move back to it. */
+  retraceArmed?: boolean;
   /** Drawn from an open position or an armed entry: selectable but never draggable. */
   locked?: boolean;
   /** Trigger area of an armed (or about-to-be-armed) entry, as prices. */
@@ -69,6 +76,7 @@ export type TradePlanHandle =
   | { kind: "entry" }
   | { kind: "sl" }
   | { kind: "tp"; index: number }
+  | { kind: "retrace" }
   | { kind: "start" }
   | { kind: "end" }
   | { kind: "body" };
@@ -191,6 +199,8 @@ function drag(
         ...origin,
         tp: origin.tp.map((price, i) => (i === handle.index ? price + dPrice : price)),
       };
+    case "retrace":
+      return { ...origin, retrace: (origin.retrace ?? origin.entry) + dPrice };
     case "start":
       return { ...origin, t: Math.min(origin.t + dt, origin.end - stepMs) };
     case "end":
@@ -204,6 +214,7 @@ function drag(
         sl: origin.sl + dPrice,
         t: origin.t + dt,
         tp: origin.tp.map((price) => price + dPrice),
+        ...(origin.retrace === undefined ? {} : { retrace: origin.retrace + dPrice }),
       };
   }
 }
@@ -249,6 +260,9 @@ function fromPosition(
     tp: plan?.tp === undefined ? [] : [plan.tp],
     ...(plan?.sl === undefined ? { noSl: true } : {}),
     ...(end === undefined ? { noEnd: true } : {}),
+    ...(plan?.tpRetracePrice === undefined
+      ? {}
+      : { retrace: plan.tpRetracePrice, retraceArmed: plan.tpRetraceArmedAt !== undefined }),
   };
 }
 

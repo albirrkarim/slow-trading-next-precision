@@ -126,7 +126,7 @@ async function setPositionPlan(params: {
   accountSlug: string;
   symbol: string;
   direction?: "LONG" | "SHORT";
-  plan: Pick<PositionPlan, "tp" | "sl" | "exp">;
+  plan: Pick<PositionPlan, "tp" | "sl" | "exp" | "tpRetracePrice">;
 }): Promise<{ plan?: PositionPlan; error?: string }> {
   // PROD:MANUAL_POSITION_PLAN_EDIT
   const symbol = normalizeSymbol(params.symbol);
@@ -145,8 +145,17 @@ async function setPositionPlan(params: {
       if (!Number.isFinite(price) || !(Number(price) > 0)) {
         return { error: `No price available for ${symbol} yet.` };
       }
-      const { exp, sl, tp } = params.plan;
-      const next = planExit.normalize({ exp, sl, tp, vp: position.strategy.plan?.vp });
+      const { exp, sl, tp, tpRetracePrice } = params.plan;
+      const current = position.strategy.plan;
+      const next = planExit.normalize({
+        exp,
+        sl,
+        tp,
+        tpRetracePrice,
+        // An unchanged retrace line stays armed; a moved one waits to be passed again.
+        tpRetraceArmedAt: tpRetracePrice === current?.tpRetracePrice ? current?.tpRetraceArmedAt : undefined,
+        vp: current?.vp,
+      });
       const error = planExit.invalidReason({
         direction: position.direction,
         now: context.state.currentTime,

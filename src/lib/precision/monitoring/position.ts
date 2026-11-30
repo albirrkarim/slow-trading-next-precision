@@ -1,6 +1,7 @@
 import positions from "../utils/positions";
 import type { Position } from "@/lib/system/trading";
 import manualPosition from "@/lib/system/trading/manual-position";
+import planExit from "@/lib/system/trading/plan-exit";
 
 import defaultDecision from "../defaultDecision";
 import guard from "../guard";
@@ -46,6 +47,16 @@ function updateMonitoringStage(
 async function monitorPosition(context: RuntimeContext, position: Position) {
   // A. Update historical pnl of the position
   updatePnl(context, position);
+  // BOTH:PLAN_TP_RETRACE — a check that sees the mark past the plan's TP
+  // retrace line on the profit side arms it, on the live position (the exit
+  // decision below evaluates a copy) so it is saved with the position.
+  const armed = planExit.arm({
+    direction: position.direction,
+    plan: position.strategy.plan,
+    price: context.state.markPriceMap[position.symbol.toUpperCase()]?.price ?? 0,
+    t: context.state.currentTime,
+  });
+  if (armed && armed !== position.strategy.plan) position.strategy.plan = armed;
 
   // B. Exit
   if (
