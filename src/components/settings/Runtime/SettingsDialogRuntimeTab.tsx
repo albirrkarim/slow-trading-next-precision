@@ -183,7 +183,7 @@ export default function SettingsDialogRuntimeTab({
             <RuntimeToggle
               checked={configDraft.runtime.sandboxEnabled}
               label="Sandbox Mode"
-              description="When ON, every enabled account simulates orders locally and sends no live exchange orders."
+              description="When ON, every enabled account simulates orders locally and sends no live exchange orders. Saving a change restarts the engine in the new mode right away; positions of the other mode are not managed until you switch back."
               onChange={(checked) => updateRuntime({ sandboxEnabled: checked })}
             />
 

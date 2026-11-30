@@ -299,11 +299,22 @@ class ProductionRuntime {
    * `tradingMode`/`exchangeType` (exchange clients, kline stream market),
    * credentials, and account membership — keep the boot-time value and only
    * apply on restart, so the saved slug never mismatches the running module.
+   * The one exception is the execution mode: a save that switches sandbox
+   * and live restarts the engine at once (`restartInSavedMode`).
    */
   async refreshConfig(): Promise<void> {
     // Nothing to sync until a state exists — a fresh `createState` reads the
     // catalog anyway, whether it is mid-boot or a cold first start.
     if (!this.runPromise && !this.state) return;
+
+    // PROD:MODE_SWITCH_RUNTIME_RESTART — the mode decides which positions and
+    // balances are loaded and whether orders reach the exchange, so it cannot
+    // be swapped inside a running engine.
+    const savedMode = (await runtimeStorage.catalog.load()).mode;
+    if (this.state?.mode && savedMode && this.state.mode !== savedMode) {
+      await this.restartInSavedMode();
+      return;
+    }
 
     const apply = async (state: RuntimeEngineState) => {
       const saved = (await runtimeStorage.catalog.load()).config;
@@ -347,6 +358,36 @@ class ProductionRuntime {
       void this.start(this.factory).catch((error) =>
         systemLog.error("[Precision Runtime] config-save restart failed", error),
       );
+    }
+  }
+
+  /**
+   * PROD:MODE_SWITCH_RUNTIME_RESTART — stops the engine and starts it again
+   * from the saved catalog, so it runs in the saved mode with that mode's
+   * positions and balances. The stop waits for the stage in progress: an
+   * order is never cut off halfway. Resolves once the new state is loaded.
+   */
+  private async restartInSavedMode(): Promise<void> {
+    const factory = this.factory;
+    const running = this.runPromise;
+    systemLog.warn("[Precision Runtime] execution mode changed: restarting the engine");
+    if (running && this.engine?.isReady()) {
+      await this.engine.runExclusive(async () => this.stop());
+    } else {
+      this.stop();
+    }
+    await running?.catch(() => undefined);
+    // The retained state belongs to the old mode: nothing may run on it again.
+    this.state = undefined;
+    if (!factory) return;
+
+    void this.start(factory).catch((error) =>
+      systemLog.error("[Precision Runtime] mode-switch restart failed", error),
+    );
+    // start() loads the state first; wait for it so the caller's next read
+    // (and a manual pass right after the save) sees the new mode.
+    for (let attempt = 0; attempt < READY_WAIT_ATTEMPTS && this.runPromise && !this.state; attempt += 1) {
+      await sleep(READY_WAIT_MS);
     }
   }
 

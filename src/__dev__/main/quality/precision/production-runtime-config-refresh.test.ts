@@ -199,4 +199,46 @@ describe("ProductionRuntime.refreshConfig", () => {
 
     expect(runManual).not.toHaveBeenCalled();
   });
+
+  it("restarts the engine in the saved mode when a save switches sandbox and live", async () => {
+    // PROD:MODE_SWITCH_RUNTIME_RESTART
+    const runtime = new ProductionRuntime();
+    const internals = runtime as unknown as {
+      factory?: unknown;
+      state?: RuntimeEngineState;
+    };
+    const sandboxState = { ...seedState(), mode: "sandbox" } as RuntimeEngineState;
+    const liveState = { ...seedState(), mode: "live" } as RuntimeEngineState;
+    let releaseAdapter!: () => void;
+    const factory = {
+      // Held open so the test controls when the boot continues.
+      createAdapter: vi.fn(() => new Promise<never>((_, reject) => { releaseAdapter = () => reject(new Error("unused")); })),
+      createState: vi.fn(async () => liveState),
+    };
+    internals.state = sandboxState;
+    internals.factory = factory;
+    const runManual = vi.spyOn(runtime, "runManual");
+    const load = vi.spyOn(runtimeStorage.catalog, "load");
+
+    // Same mode saved: a normal hot-sync, no restart.
+    load.mockResolvedValue({ config: sandboxState.config, mode: "sandbox" } as never);
+    await runtime.refreshConfig();
+    expect(factory.createState).not.toHaveBeenCalled();
+    expect(internals.state).toBe(sandboxState);
+
+    // The saved mode is now live: the engine is rebuilt from the catalog.
+    load.mockResolvedValue({ config: sandboxState.config, mode: "live" } as never);
+    await runtime.refreshConfig();
+    expect(factory.createState).toHaveBeenCalledOnce();
+    expect(internals.state).toBe(liveState);
+    expect(internals.state?.mode).toBe("live");
+    // The old state is never hot-synced or reused.
+    expect(runManual).not.toHaveBeenCalled();
+
+    // Let the held boot end as a stop, so nothing is left running.
+    runtime.stop();
+    releaseAdapter();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(runtime.isRunning()).toBe(false);
+  });
 });
