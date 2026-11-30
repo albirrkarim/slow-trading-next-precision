@@ -83,6 +83,8 @@ export interface ChartIndicatorsConfig {
   vPoints: boolean;
   /** Draw trade plans (a position's TP/SL plan, live-chart drawings). */
   plan: boolean;
+  /** Show each indicator line's name on the price axis; the lines stay either way. */
+  labels: boolean;
   vPointSource: VPointSourceConfig;
   vwaps: VwapIndicatorConfig[];
   supertrends: SupertrendChartConfig[];
@@ -121,6 +123,7 @@ const DEFAULT_VPOINT_SOURCE: VPointSourceConfig = { mode: "stored", move: 5, ret
 const DEFAULT_CONFIG: ChartIndicatorsConfig = {
   vPoints: true,
   plan: true,
+  labels: true,
   vPointSource: DEFAULT_VPOINT_SOURCE,
   vwaps: [],
   supertrends: [],
@@ -447,6 +450,7 @@ function migrateLegacy(): ChartIndicatorsConfig | undefined {
   return {
     vPoints: true,
     plan: true,
+    labels: true,
     vPointSource: DEFAULT_VPOINT_SOURCE,
     vwaps: parsed?.e === true && vwap ? [vwap] : [],
     supertrends: [],
@@ -527,6 +531,7 @@ function load(): ChartIndicatorsConfig {
     return {
       vPoints: parsed?.v !== 0,
       plan: parsed?.pl !== 0,
+      labels: parsed?.lb !== 0,
       vPointSource: decodeVPointSource(parsed?.p),
       vwaps: Array.isArray(parsed?.w)
         ? parsed.w
@@ -558,6 +563,7 @@ function save(config: ChartIndicatorsConfig) {
       JSON.stringify({
         v: config.vPoints ? 1 : 0,
         ...(config.plan ? {} : { pl: 0 }),
+        ...(config.labels ? {} : { lb: 0 }),
         p: {
           ...(config.vPointSource.mode === "fresh" ? { f: 1 } : {}),
           m: config.vPointSource.move,

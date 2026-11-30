@@ -404,6 +404,7 @@ export default function TradeChartBase({
           trajectory={trajectory}
           trajectoryAnchor={trajectoryAnchor}
           trajectoryDirection={trajectoryDirection}
+          overlayLabels={indicators.config.labels}
           overlayLines={overlays.overlayLines}
           overlayBands={overlays.overlayBands}
           selectedTradePlanId={positionPlans?.[0].id}

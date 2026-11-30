@@ -4,6 +4,8 @@ import CloseIcon from "@mui/icons-material/Close";
 import ContentCopyIcon from "@mui/icons-material/ContentCopy";
 import ExpandLessIcon from "@mui/icons-material/ExpandLess";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
+import LabelOffIcon from "@mui/icons-material/LabelOffOutlined";
+import LabelIcon from "@mui/icons-material/LabelOutlined";
 import SettingsIcon from "@mui/icons-material/SettingsOutlined";
 import VisibilityIcon from "@mui/icons-material/VisibilityOutlined";
 import VisibilityOffIcon from "@mui/icons-material/VisibilityOffOutlined";
@@ -243,7 +245,21 @@ export default function IndicatorLegend({
             : "rgba(255, 255, 255, 0.75)",
       }}
     >
-      <LegendToggle dots={dots} onToggle={() => setChosen(!open)} open={open} />
+      <Box sx={{ alignItems: "center", display: "flex", pr: 0.5 }}>
+        <LegendToggle dots={dots} onToggle={() => setChosen(!open)} open={open} />
+        <IconButton
+          onClick={() => indicators.setLabels(!config.labels)}
+          size="small"
+          sx={ACTION_SX}
+          title={
+            config.labels
+              ? "Hide the indicator names on the price axis (the lines stay)"
+              : "Show the indicator names on the price axis"
+          }
+        >
+          {config.labels ? <LabelIcon /> : <LabelOffIcon />}
+        </IconButton>
+      </Box>
       {open && hasVPoints && (
         <LegendRow
           color="#ef5350"

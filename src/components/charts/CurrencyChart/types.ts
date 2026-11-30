@@ -127,6 +127,8 @@ export interface ChartProps {
      * reference (memoized) — the chart rebuilds the series on change.
      */
     overlayLines?: OverlayLine[];
+    /** Show each overlay line's name on the price axis (default true). */
+    overlayLabels?: boolean;
     /**
      * Translucent fills between two price rails (band envelopes), drawn
      * beneath `overlayLines`. Same memoized-reference contract applies.

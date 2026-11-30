@@ -328,6 +328,7 @@ export default function LiveChart({
             plans.setAll(next.filter((plan) => !plan.locked && !plan.anchored).map(({ tag: _tag, ...plan }) => plan));
           }}
           overlayBands={overlays.overlayBands}
+          overlayLabels={indicators.config.labels}
           overlayLines={overlays.overlayLines}
           measures={plans.measures}
           measuring={measuring}

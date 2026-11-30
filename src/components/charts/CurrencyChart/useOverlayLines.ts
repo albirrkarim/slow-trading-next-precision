@@ -18,10 +18,13 @@ export function useOverlayLines({
     overlayLines,
     bandSeriesRef,
     overlaySeriesRef,
+    labels = true,
 }: {
     chartRef: { current: IChartApi | null };
     overlayBands: OverlayBand[] | undefined;
     overlayLines: OverlayLine[] | undefined;
+    /** Name each line on the price axis; off, the lines are drawn untitled. */
+    labels?: boolean;
     bandSeriesRef: { current: ISeriesApi<"Custom">[] };
     overlaySeriesRef: { current: ISeriesApi<"Line">[] };
 }) {
@@ -89,11 +92,11 @@ export function useOverlayLines({
                 priceLineVisible: false,
                 lastValueVisible: false,
                 crosshairMarkerVisible: false,
-                title: line.name ?? "",
+                title: labels ? (line.name ?? "") : "",
             });
 
             series.setData(points as any);
             overlaySeriesRef.current.push(series);
         });
-    }, [chartRef, overlayBands, overlayLines, bandSeriesRef, overlaySeriesRef]);
+    }, [chartRef, overlayBands, overlayLines, bandSeriesRef, overlaySeriesRef, labels]);
 }
