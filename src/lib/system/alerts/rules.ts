@@ -9,6 +9,7 @@ import indicators, {
 } from "@/lib/features/indicators";
 
 import type {
+  ManualAlertCandleTf,
   ManualAlertCondition,
   ManualAlertConfig,
   ManualAlertEvaluation,
@@ -24,6 +25,8 @@ import type {
 const MAX_RULES = 50;
 const MAX_CONDITIONS = 8;
 const DEFAULT_COOLDOWN_M = 60;
+/** Timeframes the candle checks offer, shortest first. */
+const CANDLE_TFS: ManualAlertCandleTf[] = ["1m", "5m", "15m", "1h", "4h"];
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
@@ -67,6 +70,17 @@ function normalizeCondition(raw: unknown): ManualAlertCondition | undefined {
     const pct = finite(raw.pct);
     if (pct === undefined || pct < 0) return undefined;
     return { dir: raw.dir === "down" ? "down" : "up", k: "vmove", op: raw.op === "lte" ? "lte" : "gte", pct };
+  }
+  const tf = CANDLE_TFS.includes(raw.tf as ManualAlertCandleTf) ? (raw.tf as ManualAlertCandleTf) : "5m";
+  if (raw.k === "candle") {
+    const pct = finite(raw.pct);
+    if (pct === undefined || pct <= 0) return undefined;
+    return { dir: raw.dir === "up" || raw.dir === "down" ? raw.dir : "any", k: "candle", pct, tf };
+  }
+  if (raw.k === "volume") {
+    const x = finite(raw.x);
+    if (x === undefined || x <= 0) return undefined;
+    return { k: "volume", tf, x };
   }
   return undefined;
 }
@@ -130,6 +144,15 @@ function usesVPoints(rule: ManualAlertRule): boolean {
 /** Whether the rule reads the moves since the latest volatility point. */
 function usesMoves(rule: ManualAlertRule): boolean {
   return rule.if.some((condition) => condition.k === "vmove");
+}
+
+/** Timeframes whose latest closed candle the rule reads. */
+function candleTfs(rule: ManualAlertRule): ManualAlertCandleTf[] {
+  return [
+    ...new Set(
+      rule.if.flatMap((condition) => (condition.k === "candle" || condition.k === "volume" ? [condition.tf] : [])),
+    ),
+  ];
 }
 
 /** Saved config with malformed rules and indicators dropped. */
@@ -204,6 +227,13 @@ function describeCondition(condition: ManualAlertCondition, list: FeatureIndicat
     const what = condition.dir === "up" ? "rise" : "drop";
     return `largest ${what} since the latest volatility point ${condition.op === "gte" ? "at least" : "at most"} ${condition.pct}%`;
   }
+  if (condition.k === "candle") {
+    const way = condition.dir === "up" ? "up " : condition.dir === "down" ? "down " : "";
+    return `${condition.tf} candle body ${way}at least ${condition.pct}%`;
+  }
+  if (condition.k === "volume") {
+    return `${condition.tf} candle volume at least ${condition.x}× the 20-candle average`;
+  }
   const side = condition.side === "T" ? " top" : condition.side === "B" ? " bottom" : "";
   return `latest${side} volatility point at level ${condition.min} or beyond`;
 }
@@ -229,6 +259,18 @@ function conditionMet(
     if (moved === undefined) return undefined;
     return condition.op === "gte" ? moved >= condition.pct : moved <= condition.pct;
   }
+  if (condition.k === "candle") {
+    const body = snapshot.candles?.[condition.tf]?.body;
+    if (body === undefined) return undefined;
+    if (condition.dir === "up") return body >= condition.pct;
+    if (condition.dir === "down") return body <= -condition.pct;
+    return Math.abs(body) >= condition.pct;
+  }
+  if (condition.k === "volume") {
+    const candle = snapshot.candles?.[condition.tf];
+    if (!candle?.avgVol) return undefined;
+    return candle.vol >= condition.x * candle.avgVol;
+  }
   if (!snapshot.vPoint) return undefined;
   if (condition.side && snapshot.vPoint.l !== condition.side) return false;
   return Math.abs(snapshot.vPoint.lvl) >= condition.min;
@@ -252,6 +294,14 @@ function reading(
     const point = snapshot.vPoint;
     return point && `${point.l === "T" ? "top" : "bottom"}, level ${Math.abs(point.lvl)}`;
   }
+  if (condition.k === "candle") {
+    const body = snapshot.candles?.[condition.tf]?.body;
+    return body === undefined ? undefined : `body ${body >= 0 ? "+" : "−"}${Math.abs(body).toFixed(2)}%`;
+  }
+  if (condition.k === "volume") {
+    const candle = snapshot.candles?.[condition.tf];
+    return candle?.avgVol ? `${(candle.vol / candle.avgVol).toFixed(1)}× average` : undefined;
+  }
   return undefined;
 }
 
@@ -269,8 +319,10 @@ function evaluate(
     return {
       met: conditionMet(condition, list, snapshot),
       ...(now ? { now } : {}),
-      // A move's reading goes into the message too, to show how close it is.
-      text: describeCondition(condition, list) + (now && condition.k === "vmove" ? ` (now ${now})` : ""),
+      // A move's or candle's reading goes into the message too, to show the size.
+      text:
+        describeCondition(condition, list) +
+        (now && (condition.k === "vmove" || condition.k === "candle" || condition.k === "volume") ? ` (now ${now})` : ""),
     };
   });
   const held = parts.map((part) => part.met === true);
@@ -342,6 +394,8 @@ function indicatorIds(rule: ManualAlertRule): string[] {
 }
 
 const alertRules = {
+  CANDLE_TFS,
+  candleTfs,
   create,
   describe: { condition: describeCondition, level: describeLevel },
   evaluate,

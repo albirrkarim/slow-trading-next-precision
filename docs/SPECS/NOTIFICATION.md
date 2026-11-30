@@ -232,6 +232,24 @@ Conditions:
 - the price's largest rise, or largest drop, away from the coin's latest
   volatility point since it formed is at least, or at most, a percent of
   the point's price.
+- **candle size:** the latest closed candle on a chosen timeframe (1m, 5m,
+  15m, 1h, 4h) moved at least a percent from its open to its close (the
+  body; wicks are ignored), up, down, or either way;
+- **volume spike:** the latest closed candle on a chosen timeframe traded at
+  least a number of times the average volume of the 20 candles before it.
+
+**Candle checks.** A candle is judged once it has closed, so a 5m candle
+notifies within about a minute of closing. The runner reads 1m and 5m candles
+from the shared stream and 15m, 1h and 4h from the exchange's REST API, each
+timeframe only once its next candle should have closed (the latest closed
+candle is kept in memory per coin and timeframe, not stored). A candle check
+holds for as long as that candle is the latest closed one, so one big candle
+notifies once; the next big candle notifies again after a candle that did not
+hold, and the rule's cooldown still applies. Without a closed candle, or for
+volume without 20 candles before it, the check has no reading and counts as
+not met.
+
+TC: `PROD:MANUAL_ALERT_CANDLE`
 
 **Move since the volatility point.** These are the `↑` and `↓` numbers the
 chart shows on a coin's newest point. The alert runner counts them itself:

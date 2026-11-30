@@ -8,7 +8,8 @@ import { Box, IconButton, MenuItem, TextField, Tooltip, Typography } from "@mui/
 import { useState } from "react";
 
 import type { FeatureIndicatorConfig } from "@/lib/features/indicators";
-import type { ManualAlertCondition, ManualAlertConditionResult } from "@/lib/system/alerts/types";
+import alertRules from "@/lib/system/alerts/rules";
+import type { ManualAlertCandleTf, ManualAlertCondition, ManualAlertConditionResult } from "@/lib/system/alerts/types";
 
 import { AlertHelp } from "./AlertHelp";
 import AlertLevelField from "./AlertLevelField";
@@ -17,6 +18,10 @@ type Kind = ManualAlertCondition["k"];
 
 /** Each kind of check: its name in the list and what it means. */
 const KIND: Record<Kind, { label: string; info: string }> = {
+  candle: {
+    info: "True when the latest closed candle on the chosen timeframe moved at least this much from its open to its close (the body; wicks are ignored), up, down, or either way. It is judged once the candle closes, so a 5m candle notifies within about a minute of closing.",
+    label: "Candle size",
+  },
   price: {
     info: "True while the price is above (or below) a level from your alert indicators: an EMA, a Supertrend line, or a VWAP. For a VWAP you can pick a band a number of standard deviations (σ) away from it.",
     label: "Price vs level",
@@ -33,8 +38,12 @@ const KIND: Record<Kind, { label: string; info: string }> = {
     info: "True while the coin's latest volatility point is at this level or beyond. The level counts points in a row in the same direction (T3 is the third top in a row). Side limits it to tops or to bottoms.",
     label: "Volatility point level",
   },
+  volume: {
+    info: "True when the latest closed candle on the chosen timeframe traded at least this many times the average volume of the 20 candles before it: a volume spike.",
+    label: "Volume spike",
+  },
 };
-const KINDS: Kind[] = ["price", "trend", "vpoint", "vmove"];
+const KINDS: Kind[] = ["price", "trend", "vpoint", "vmove", "candle", "volume"];
 
 /** Fields that share the row's free width without collapsing. */
 const GROW = { flex: 1, minWidth: 130 } as const;
@@ -46,15 +55,25 @@ export function newCondition(kind: Kind, list: FeatureIndicatorConfig[]): Manual
   }
   if (kind === "price") return { ind: list.find((item) => item.type !== "supertrend")?.id ?? list[0]?.id ?? "", k: "price", op: "above" };
   if (kind === "vmove") return { dir: "down", k: "vmove", op: "gte", pct: 2 };
+  if (kind === "candle") return { dir: "any", k: "candle", pct: 1.5, tf: "5m" };
+  if (kind === "volume") return { k: "volume", tf: "5m", x: 3 };
   return { k: "vpoint", min: 3 };
 }
 
-/** A percent ≥ 0 that can be typed freely ("1." on the way to "1.5"). */
-function AlertPercentField({ value, onChange }: { value: number; onChange: (pct: number) => void }) {
+/** A number ≥ 0 that can be typed freely ("1." on the way to "1.5"). */
+function AlertPercentField({
+  value,
+  onChange,
+  label = "%",
+}: {
+  value: number;
+  onChange: (pct: number) => void;
+  label?: string;
+}) {
   const [text, setText] = useState(String(value));
   return (
     <TextField
-      label="%"
+      label={label}
       onChange={(event) => {
         setText(event.target.value);
         const pct = Number(event.target.value);
@@ -219,6 +238,42 @@ export default function AlertConditionRow({
           </TextField>
           <AlertPercentField onChange={(pct) => onChange({ ...condition, pct })} value={condition.pct} />
         </>
+      )}
+      {(condition.k === "candle" || condition.k === "volume") && (
+        <TextField
+          label="Timeframe"
+          onChange={(event) => onChange({ ...condition, tf: event.target.value as ManualAlertCandleTf })}
+          select
+          size="small"
+          sx={{ width: 104 }}
+          value={condition.tf}
+        >
+          {alertRules.CANDLE_TFS.map((tf) => (
+            <MenuItem key={tf} value={tf}>
+              {tf}
+            </MenuItem>
+          ))}
+        </TextField>
+      )}
+      {condition.k === "candle" && (
+        <>
+          <TextField
+            label="Body"
+            onChange={(event) => onChange({ ...condition, dir: event.target.value as "up" | "down" | "any" })}
+            select
+            size="small"
+            sx={GROW}
+            value={condition.dir}
+          >
+            <MenuItem value="any">up or down</MenuItem>
+            <MenuItem value="up">up (green)</MenuItem>
+            <MenuItem value="down">down (red)</MenuItem>
+          </TextField>
+          <AlertPercentField label="At least %" onChange={(pct) => onChange({ ...condition, pct })} value={condition.pct} />
+        </>
+      )}
+      {condition.k === "volume" && (
+        <AlertPercentField label="× average" onChange={(x) => onChange({ ...condition, x })} value={condition.x} />
       )}
       <Tooltip arrow title="Remove this check">
         <IconButton onClick={onRemove} size="small">

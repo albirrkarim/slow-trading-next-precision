@@ -38,7 +38,31 @@ export type ManualAlertCondition =
    * it formed: its largest rise (`up`) or drop (`down`), percent of the
    * point's price, at least (`gte`) or at most (`lte`) `pct`.
    */
-  | { k: "vmove"; dir: "up" | "down"; op: "gte" | "lte"; pct: number };
+  | { k: "vmove"; dir: "up" | "down"; op: "gte" | "lte"; pct: number }
+  /**
+   * The latest closed candle on timeframe `tf` moved at least `pct` percent
+   * from its open to its close (the body): up, down, or either way.
+   */
+  | { k: "candle"; tf: ManualAlertCandleTf; dir: "up" | "down" | "any"; pct: number }
+  /**
+   * The latest closed candle on timeframe `tf` traded at least `x` times the
+   * average volume of the 20 candles before it.
+   */
+  | { k: "volume"; tf: ManualAlertCandleTf; x: number };
+
+/** Timeframes the candle checks read. */
+export type ManualAlertCandleTf = "1m" | "5m" | "15m" | "1h" | "4h";
+
+/** The latest closed candle on one timeframe, as the candle checks read it. */
+export interface ManualAlertCandle {
+  /** Open time, ms. */
+  t: number;
+  /** Close minus open, percent of the open: positive up, negative down. */
+  body: number;
+  vol: number;
+  /** Average volume of the 20 candles before it; undefined with too few. */
+  avgVol?: number;
+}
 
 /** A plan price: a percent away from the alert price, or an indicator level. */
 export type ManualAlertTarget = { pct: number } | ManualAlertLevel;
@@ -138,6 +162,8 @@ export interface ManualAlertSnapshot {
    * its largest moves since it formed, present when a rule reads them.
    */
   vPoint?: { l: "T" | "B"; lvl: number; up?: number; down?: number };
+  /** The latest closed candle per timeframe, present for the timeframes a rule reads. */
+  candles?: Partial<Record<ManualAlertCandleTf, ManualAlertCandle>>;
 }
 
 /** One condition's result, with the words shown to the operator. */

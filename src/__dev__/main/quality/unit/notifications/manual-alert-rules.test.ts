@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { CoinIndicators, FeatureIndicatorConfig } from "@/lib/features/indicators";
+import alertCandles from "@/lib/system/alerts/candles";
 import alertMessage from "@/lib/system/alerts/message";
 import alertRules from "@/lib/system/alerts/rules";
 import type { ManualAlertRule, ManualAlertSnapshot } from "@/lib/system/alerts/types";
@@ -208,6 +209,40 @@ describe("manual alert rules", () => {
     expect(saved.rules[0].if).toEqual([
       { dir: "down", k: "vmove", op: "lte", pct: 1.5 },
       { dir: "up", k: "vmove", op: "gte", pct: 2 },
+    ]);
+  });
+
+  it("checks the latest closed candle's body and volume against the 20 before it", () => {
+    // PROD:MANUAL_ALERT_CANDLE
+    const MIN = 60_000;
+    const candle = (i: number, open: number, close: number, vol: number) =>
+      [i * 5 * MIN, String(open), String(Math.max(open, close)), String(Math.min(open, close)), String(close), String(vol), (i + 1) * 5 * MIN - 1] as unknown as Kline;
+    // 20 quiet candles, then a −2% candle on 4× volume; a still-open candle after it is ignored.
+    const klines = [...Array.from({ length: 20 }, (_, i) => candle(i, 100, 100.1, 10)), candle(20, 100, 98, 40), candle(21, 98, 90, 999)];
+    const latest = alertCandles.latest(klines, 21 * 5 * MIN);
+    expect(latest?.body).toBeCloseTo(-2, 9);
+    expect(latest?.avgVol).toBeCloseTo(10, 9);
+
+    const candles = { "5m": latest! };
+    const check = (conditions: ManualAlertRule["if"]) => alertRules.evaluate(rule({ if: conditions }), INDICATORS, snapshot({ candles })).met;
+    expect(check([{ dir: "any", k: "candle", pct: 1.5, tf: "5m" }])).toBe(true);
+    expect(check([{ dir: "down", k: "candle", pct: 1.5, tf: "5m" }])).toBe(true);
+    expect(check([{ dir: "up", k: "candle", pct: 1.5, tf: "5m" }])).toBe(false);
+    expect(check([{ dir: "any", k: "candle", pct: 2.5, tf: "5m" }])).toBe(false);
+    expect(check([{ k: "volume", tf: "5m", x: 3 }])).toBe(true);
+    expect(check([{ k: "volume", tf: "5m", x: 5 }])).toBe(false);
+    // No reading for a timeframe counts as not met.
+    expect(check([{ dir: "any", k: "candle", pct: 1, tf: "1h" }])).toBe(false);
+    expect(alertRules.evaluate(rule({ if: [{ k: "volume", tf: "5m", x: 3 }] }), INDICATORS, snapshot({ candles })).parts[0].now).toBe("4.0× average");
+    // Too few candles before it: no average, so no volume reading.
+    expect(alertCandles.latest(klines.slice(10, 21), 21 * 5 * MIN)?.avgVol).toBeUndefined();
+    // Saved rules keep valid checks and drop broken ones.
+    const saved = alertRules.normalize({
+      rules: [{ if: [{ k: "candle", pct: 2, tf: "1h" }, { k: "volume", x: 0 }, { k: "candle", pct: 1, tf: "7m" }], symbol: "LINK" }],
+    }).rules[0].if;
+    expect(saved).toEqual([
+      { dir: "any", k: "candle", pct: 2, tf: "1h" },
+      { dir: "any", k: "candle", pct: 1, tf: "5m" },
     ]);
   });
 });

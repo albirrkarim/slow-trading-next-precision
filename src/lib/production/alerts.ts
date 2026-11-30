@@ -1,8 +1,11 @@
 import indicators from "@/lib/features/indicators";
+import alertCandles from "@/lib/system/alerts/candles";
 import alertMessage from "@/lib/system/alerts/message";
 import alertRules from "@/lib/system/alerts/rules";
 import alertVPoints from "@/lib/system/alerts/vpoints";
 import type {
+  ManualAlertCandle,
+  ManualAlertCandleTf,
   ManualAlertConfig,
   ManualAlertMoveState,
   ManualAlertRuleStatus,
@@ -27,6 +30,12 @@ interface AlertRunnerMemory {
   running: boolean;
   lastRunAt?: number;
   rules: Record<string, ManualAlertRuleStatus>;
+  /**
+   * The latest closed candle read per `SYMBOL:tf`, so a timeframe is only read
+   * again once its next candle should have closed. Not stored: a restart
+   * reads it once more.
+   */
+  candles?: Record<string, ManualAlertCandle>;
 }
 
 const scope = globalThis as unknown as { precisionAlertRunner?: AlertRunnerMemory };
@@ -68,6 +77,44 @@ async function check(config: ManualAlertConfig, state: ManualAlertState, now: nu
     rules.some((rule) => rule.symbol === symbol && alertRules.usesMoves(rule)),
   );
   live?.track(fresh ? vpSymbols : moveSymbols, alertVPoints.INTERVAL);
+  // PROD:MANUAL_ALERT_CANDLE — the timeframes each coin's candle checks read.
+  const candleTfs = new Map(
+    symbols.map((symbol) => [
+      symbol,
+      [...new Set(rules.filter((rule) => rule.symbol === symbol).flatMap(alertRules.candleTfs))],
+    ]),
+  );
+  for (const tf of ["1m", "5m"] as const) {
+    const streamed = symbols.filter((symbol) => candleTfs.get(symbol)?.includes(tf));
+    if (streamed.length > 0) live?.track(streamed, tf);
+  }
+  const candleMemory = (memory.candles ??= {});
+  /** The latest closed candle on `tf`: from memory until the next one closes, else the stream, else REST. */
+  const latestCandle = async (symbol: string, tf: ManualAlertCandleTf): Promise<ManualAlertCandle | undefined> => {
+    const key = `${symbol}:${tf}`;
+    const expected = alertCandles.lastClosedOpen(tf, now);
+    if (candleMemory[key]?.t === expected) return candleMemory[key];
+    const since = expected - alertCandles.AVERAGE_OF * alertCandles.TF_MS[tf];
+    const streamed = tf === "1m" || tf === "5m" ? live?.closedKlines(symbol, tf, since) : undefined;
+    const klines =
+      streamed ??
+      (await market.getKlines({
+        endTime: now,
+        exactDate: true,
+        interval: tf,
+        marketType,
+        startTime: since,
+        symbol: `${symbol}_USDT`,
+      }));
+    const candle = alertCandles.latest(klines, now);
+    if (candle) candleMemory[key] = candle;
+    return candle;
+  };
+  // Coins and timeframes no rule reads any more stop costing memory.
+  for (const key of Object.keys(candleMemory)) {
+    const [symbol, tf] = key.split(":");
+    if (!candleTfs.get(symbol)?.includes(tf as ManualAlertCandleTf)) delete candleMemory[key];
+  }
   const nextVp: Record<string, ManualAlertVPointState> = {};
   const nextMv: Record<string, ManualAlertMoveState> = {};
 
@@ -151,7 +198,13 @@ async function check(config: ManualAlertConfig, state: ManualAlertState, now: nu
         moved = alertVPoints.move.advance({ klines, point: vPoint, price, state: previousMv });
         nextMv[symbol] = moved;
       }
+      const candles: Partial<Record<ManualAlertCandleTf, ManualAlertCandle>> = {};
+      for (const tf of candleTfs.get(symbol) ?? []) {
+        const candle = await latestCandle(symbol, tf);
+        if (candle) candles[tf] = candle;
+      }
       const snapshot = {
+        candles,
         ind: indicators.derive({
           acc,
           context: { markPrice: price, signalPrice: vPoint?.p },
