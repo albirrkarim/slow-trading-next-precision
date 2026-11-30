@@ -1181,25 +1181,42 @@ TC: `BOTH:MANUAL_POSITION_PLAN_ONLY`
 - After entry, each of the coin's open positions is a drawing on the chart
   (B.5.7); there is no separate list of positions.
 - A chip in the page header shows the engine mode (Sandbox or LIVE).
+- **Right-click menu.** A chart's toolbar holds only the coin, market and
+  timeframe pickers; drawing, measuring and indicators open from a
+  right-click on the chart's plot:
+  - **Long here** / **Short here** draw a plan with its entry at the
+    right-clicked price and bar (shown in the menu).
+  - **Measure** starts the measure tool; a chip shows while it waits for its
+    two points, and Esc or the chip's close button leaves it.
+  - **Add indicator…** opens the indicator picker (also from the dashboard
+    chart's Indicators menu): a search box and one row per indicator with
+    what it shows. VWAP, Supertrend and EMA have **Add** (as many as wanted,
+    the count on the chart is shown); Volatility Points is a single layer
+    with **Show** / **Hide**. The picker stays open so several can be added;
+    an indicator's settings open from its row in the chart's indicator list.
 - Each chart has a **Measure** tool. A first click and a second click draw
   a box between two points, labelled with the price change, its percent of
   the first price, and the bars and time between them (time snaps to bars;
   green for a rise, red for a drop).
-  - From the toolbar button, the measurement is saved with the coin's
+  - From the right-click menu, the measurement is saved with the coin's
     drawings. Clicking it selects it: its two ends and the whole box can be
     dragged, and its delete button or the Delete key removes it.
   - Shift+click measures at any time without saving; the next click on the
     chart or Esc clears it.
-- **Drawings are saved on the server.** The coin's trade plans (Long/Short)
-  and saved measurements are stored per coin in `prod/live-drawings.json`
-  (`GET`/`PUT /api/system/drawings`), so every browser and device shows the
-  same ones; charts of the same coin share them. Signed out, they are kept
-  in the browser instead. The first time `/live` loads signed in, drawings
-  the browser kept are moved to the server: drawings the server already has
-  (same id) keep the server's version, and the browser's copy is cleared
-  once the server holds it. Edits are saved shortly after the last change;
-  the page takes the server's latest copy again when its window regains
-  focus. Drawings are visual only and never reach the engine.
+- **The workspace is saved on the server** in `prod/layout.json` (see
+  Technical → Storage): the grid (size, and each position's coin, market,
+  timeframe and price-axis setting), the indicator list, and the coin's
+  trade plans (Long/Short) and saved measurements. Every browser and device,
+  and a synced instance, shows the same; charts of the same coin share their
+  drawings. Signed out, it is kept in the browser instead. Drawings are
+  visual only and never reach the engine.
+- **Price axis.** A small arrow at a chart's top-right collapses or shows its
+  right price axis; collapsed, the candles take the full width and the axis
+  labels go with it. Each grid position remembers its own setting; until it
+  is toggled, a chart narrower than 600px starts collapsed.
+- **Live status.** While a chart streams, a pulsing green dot shows beside
+  its pickers ("Live" on hover); Connecting… and Reconnecting… keep their
+  text.
 - On the dashboard's open positions, a manual position carries a **Manual**
   chip beside its account; an automatic one has none.
 

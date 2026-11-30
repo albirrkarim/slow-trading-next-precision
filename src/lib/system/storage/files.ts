@@ -57,12 +57,16 @@ const prod = {
   get alerts() {
     return `${prodDir()}/alerts.json`;
   },
-  /** The operator's /live drawings (trade plans and measurements), per coin. */
-  get liveDrawings() {
+  /** The operator's chart workspace: the /live grid, the indicator list, the /live drawings. */
+  get layout() {
+    return `${prodDir()}/layout.json`;
+  },
+  /** Before `layout.json`: the /live drawings. Read once to fold them in. */
+  get legacyLiveDrawings() {
     return `${prodDir()}/live-drawings.json`;
   },
-  /** The chart indicator list shared by every chart (compact form). */
-  get chartIndicators() {
+  /** Before `layout.json`: the chart indicator list. Read once to fold it in. */
+  get legacyChartIndicators() {
     return `${prodDir()}/chart-indicators.json`;
   },
   /** Manual positions armed on /live, waiting for their price and time. */

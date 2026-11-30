@@ -27,6 +27,7 @@ import {
 import { useBetterCloseLine } from "./useBetterCloseLine";
 import { useEntryOrderLines, usePriceLines } from "./usePriceLines";
 import { useTrajectorySeries } from "./useTrajectorySeries";
+import { useChartContextMenu } from "./useChartContextMenu";
 import { useOverlayLines } from "./useOverlayLines";
 import { useMeasure } from "./useMeasure";
 import { useTradePlans } from "./useTradePlans";
@@ -34,7 +35,7 @@ import { useTradePlans } from "./useTradePlans";
 /** Right margin in live mode — wide enough for an indicator name badge. */
 const LIVE_RIGHT_MARGIN_PX = 120;
 
-export default function CurrencyChart({ data, markers, activePosition, aimPosition, dashedEntryPriceLine = false, tpPrice, slPrice, betterToCloseAt, entryOrders, height = 400, trajectory, trajectoryAnchor, trajectoryDirection, initialVisibleRange, overlayLines, overlayLabels = true, overlayBands, onNearLeftEdge, followLatest = false, tradePlans, selectedTradePlanId, onTradePlansChange, onSelectTradePlan, placingTradePlan = false, onPlaceTradePlan, onTradePlanAction, measuring = false, onMeasuringChange, measures, onMeasuresChange }: ChartProps) {
+export default function CurrencyChart({ data, markers, activePosition, aimPosition, dashedEntryPriceLine = false, tpPrice, slPrice, betterToCloseAt, entryOrders, height = 400, trajectory, trajectoryAnchor, trajectoryDirection, initialVisibleRange, overlayLines, overlayLabels = true, overlayBands, onNearLeftEdge, followLatest = false, tradePlans, selectedTradePlanId, onTradePlansChange, onSelectTradePlan, placingTradePlan = false, onPlaceTradePlan, onTradePlanAction, onChartContextMenu, priceAxis = true, measuring = false, onMeasuringChange, measures, onMeasuresChange }: ChartProps) {
     const theme = useTheme();
     const chartTextColor = theme.palette.text.secondary;
     const chartGridColor = theme.palette.divider;
@@ -169,6 +170,11 @@ export default function CurrencyChart({ data, markers, activePosition, aimPositi
     useEffect(() => {
         chartRef.current?.applyOptions({ height });
     }, [height]);
+
+    // A hidden price axis gives the candles the full width; the axis labels go with it.
+    useEffect(() => {
+        chartRef.current?.applyOptions({ rightPriceScale: { visible: priceAxis } });
+    }, [priceAxis]);
 
     // Live mode (TradingView-like): a fixed pixel margin right of the newest
     // candle keeps the indicator name badges off the price action, and the
@@ -386,6 +392,14 @@ export default function CurrencyChart({ data, markers, activePosition, aimPositi
         placing: placingTradePlan,
         onPlace: onPlaceTradePlan,
         onAction: onTradePlanAction,
+    });
+
+    useChartContextMenu({
+        chartRef,
+        seriesRef,
+        containerRef: chartContainerRef,
+        data,
+        onContextMenu: onChartContextMenu,
     });
 
     const betterCloseLabel =

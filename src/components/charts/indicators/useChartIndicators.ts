@@ -1,9 +1,7 @@
 "use client";
 
-import axios from "axios";
 import { useCallback, useMemo, useSyncExternalStore } from "react";
 
-import { endpoints } from "@/components/endpoints";
 import type { FeatureIndicatorDefs } from "@/lib/features/indicators";
 import chartIndicators, {
   type ChartIndicatorsConfig,
@@ -13,112 +11,22 @@ import chartIndicators, {
   type VwapIndicatorConfig,
 } from "@/lib/system/utils/ui/chart-indicators";
 
+import layoutStore from "../layout-store";
+
 export type ChartIndicatorsApi = ReturnType<typeof useChartIndicators>;
 
-// PROD:CHART_INDICATORS_STORAGE — one indicator list for every chart on the
-// page. Signed in, it lives on the server (prod/chart-indicators.json), so it
-// follows the operator across browsers and storage syncs; signed out, in this
-// browser. The browser's list moves to the server once, when the server has none.
-
-/** Edits within this long go to the server as one write. */
-const WRITE_DELAY_MS = 400;
-
-let current: ChartIndicatorsConfig | null = null;
-let storedOn: "server" | "browser" | null = null;
-let loading: Promise<void> | null = null;
-let pendingWrite: ReturnType<typeof setTimeout> | null = null;
-const listeners = new Set<() => void>();
-
-function notify(): void {
-  listeners.forEach((listener) => listener());
-}
-
-/** What the charts show: the loaded list, else the browser's until the server answers. */
-function snapshot(): ChartIndicatorsConfig {
-  current ??= chartIndicators.load();
-  return current;
-}
-
-async function put(config: ChartIndicatorsConfig): Promise<void> {
-  await axios.put(endpoints.system.chartIndicators, { config: chartIndicators.stored.encode(config) });
-}
+const selectIndicators = () => layoutStore.snapshot().ind;
+const serverIndicators = () => layoutStore.SERVER_SNAPSHOT.ind;
 
 /**
- * Reads the server's list. When the server has none yet, the browser's list
- * is moved to it; without a reachable server (signed out) the browser's is used.
+ * The indicator list every chart shares, with its edit actions. Stored in
+ * the chart workspace (`prod/layout.json` while signed in).
  */
-async function load(): Promise<void> {
-  try {
-    const res = await axios.get<{ config: unknown }>(endpoints.system.chartIndicators);
-    const browser = chartIndicators.stored.loadBrowser();
-    storedOn = "server";
-    if (chartIndicators.stored.isStored(res.data.config)) {
-      current = chartIndicators.stored.decode(res.data.config);
-      notify();
-    } else if (browser) {
-      current = browser;
-      notify();
-      await put(browser);
-    }
-    // The browser's copy is only dropped once the server holds a list.
-    if (browser) chartIndicators.stored.clearBrowser();
-  } catch {
-    if (storedOn === "server") return;
-    storedOn = "browser";
-  }
-}
-
-function ensureLoaded(): Promise<void> {
-  loading ??= load();
-  return loading;
-}
-
-/** Takes the server's latest list (another device may have changed it), unless an edit is on its way. */
-async function refresh(): Promise<void> {
-  if (storedOn !== "server" || pendingWrite) return;
-  try {
-    const res = await axios.get<{ config: unknown }>(endpoints.system.chartIndicators);
-    if (pendingWrite || !chartIndicators.stored.isStored(res.data.config)) return;
-    current = chartIndicators.stored.decode(res.data.config);
-    notify();
-  } catch {
-    // Keep what is shown.
-  }
-}
-
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener);
-  void ensureLoaded();
-  if (listeners.size === 1) window.addEventListener("focus", refresh);
-  return () => {
-    listeners.delete(listener);
-    if (listeners.size === 0) window.removeEventListener("focus", refresh);
-  };
-}
-
-/** Applies an edit for every chart and saves it: to the server shortly after the last edit, or to the browser. */
-function change(fn: (prev: ChartIndicatorsConfig) => ChartIndicatorsConfig): void {
-  current = fn(snapshot());
-  notify();
-  if (storedOn !== "server") {
-    chartIndicators.save(current);
-    return;
-  }
-  if (pendingWrite) clearTimeout(pendingWrite);
-  pendingWrite = setTimeout(() => {
-    pendingWrite = null;
-    // A failed write keeps the list on screen; the next edit or reload tries again.
-    if (current) put(current).catch(() => undefined);
-  }, WRITE_DELAY_MS);
-}
-
-const SERVER_SNAPSHOT = chartIndicators.DEFAULT;
-
-/** The indicator list shared by every chart, with its edit actions. */
 export function useChartIndicators() {
-  const config = useSyncExternalStore(subscribe, snapshot, () => SERVER_SNAPSHOT);
+  const config = useSyncExternalStore(layoutStore.subscribe, selectIndicators, serverIndicators);
   const update = useCallback(
-    (fn: (prev: ChartIndicatorsConfig) => ChartIndicatorsConfig) => change(fn),
+    (fn: (prev: ChartIndicatorsConfig) => ChartIndicatorsConfig) =>
+      layoutStore.indicators.set(fn(layoutStore.snapshot().ind)),
     [],
   );
 

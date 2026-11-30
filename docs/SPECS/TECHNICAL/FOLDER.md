@@ -178,9 +178,14 @@ The `/live` page (`components/live/LivePage.tsx`) shows a grid of charts, up
 to 4 columns × 3 rows, chosen with `LayoutPicker.tsx`. Each chart
 (`LiveChart.tsx`) has its own coin, market and timeframe and can be shown
 alone; the indicator stack, alert rules and pending entries are one instance
-shared by all charts. The grid and each chart's selection are kept in the
-browser by `live-layout.ts` (`precision:live-layout:v1`). Drawings are kept
-per coin, so two charts of one coin show the same drawings.
+shared by all charts. The chart workspace — the grid and each position's
+selection and price-axis setting, the indicator list, the drawings per coin —
+is one file, `prod/layout.json`: its pure shape is
+`system/utils/ui/layout-file.ts`, its storage `system/storage/layout.ts`,
+its route `pages/api/system/layout.ts`, and one browser store
+(`components/charts/layout-store.ts`) feeds `useChartIndicators`,
+`useLiveDrawings` and the grid (`live-layout.ts` converts it). Drawings are
+kept per coin, so two charts of one coin show the same drawings.
 
 Manual trading has one every-minute loop, `production/manual-loop.ts`,
 started from `src/instrumentation.ts`. Each tick runs

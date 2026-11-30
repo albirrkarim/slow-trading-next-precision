@@ -1,31 +1,32 @@
 "use client";
 
-import StraightenIcon from "@mui/icons-material/Straighten";
-import { Alert, Box, Button, Chip, CircularProgress, Snackbar, Tooltip, Typography } from "@mui/material";
+import ChevronLeftIcon from "@mui/icons-material/ChevronLeft";
+import ChevronRightIcon from "@mui/icons-material/ChevronRight";
+import { Alert, Box, Chip, CircularProgress, IconButton, Snackbar, Typography } from "@mui/material";
 import type { ReactNode } from "react";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import CurrencyChart from "@/components/charts/CurrencyChart";
+import type { ChartContextMenuEvent } from "@/components/charts/CurrencyChart/types";
 import { computePricePrecision } from "@/components/charts/CurrencyChart/precision";
 import IndicatorLegend from "@/components/charts/indicators/IndicatorLegend";
-import IndicatorsMenu from "@/components/charts/indicators/IndicatorsMenu";
-import toolbarCompact from "@/components/charts/toolbar-compact";
 import type { ChartIndicatorsApi } from "@/components/charts/indicators/useChartIndicators";
 import { useChartOverlays } from "@/components/charts/indicators/useChartOverlays";
-import { useElementHeight } from "@/components/charts/useElementHeight";
+import { useElementSize } from "@/components/charts/useElementHeight";
 import type { IntervalKlines } from "@/lib/exchange";
 import pendingEntry from "@/lib/system/trading/pending-entry";
 import type { Kline } from "@/lib/system/types/market";
 import manualTrade from "@/lib/system/utils/ui/manual-trade";
 import tradePlan, {
   type TradePlanAction,
-  type TradePlanPoint,
   type TradePlanSide,
 } from "@/lib/system/utils/ui/trade-plan";
 import vpointExcursions from "@/lib/system/utils/ui/vpoint-excursions";
 import vpoints from "@/lib/system/utils/vpoints";
 
 import type { LiveMarket } from "./binanceLiveSocket";
+import ChartContextMenu from "./ChartContextMenu";
+import LivePulse from "./LivePulse";
 import LivePendingEntries from "./manual/LivePendingEntries";
 import ManualPositionDialog from "./manual/ManualPositionDialog";
 import PositionDetailsDialog from "./manual/PositionDetailsDialog";
@@ -33,11 +34,13 @@ import PositionPlanPanel from "./manual/PositionPlanPanel";
 import PositionRulesDialog from "./manual/PositionRulesDialog";
 import { usePositionPlans } from "./manual/usePositionPlans";
 import type { PendingEntriesApi } from "./manual/usePendingEntries";
-import TradePlanButtons from "./TradePlanButtons";
 import TradePlanPanel from "./TradePlanPanel";
 import type { LiveDashboard } from "./useLiveDashboard";
 import { useLiveKlines, type LiveStatus } from "./useLiveKlines";
 import { useLiveDrawings } from "./useLiveDrawings";
+
+/** Narrower than this (px), a chart starts with its price axis collapsed. */
+const COMPACT_AXIS_WIDTH = 600;
 
 const STATUS_CHIP: Record<LiveStatus, { label: string; color: "success" | "warning" | "default" }> = {
   connecting: { color: "default", label: "Connecting…" },
@@ -60,6 +63,8 @@ export default function LiveChart({
   dashboard,
   indicators,
   pending,
+  axisCollapsed,
+  onAxisCollapsedChange,
 }: {
   symbol: string;
   interval: IntervalKlines;
@@ -74,13 +79,20 @@ export default function LiveChart({
   indicators: ChartIndicatorsApi;
   /** Entries armed on the server, shared by every chart on the page. */
   pending: PendingEntriesApi;
+  /** This grid position's price axis: collapsed, shown, or unset (follows the chart's width). */
+  axisCollapsed?: boolean;
+  onAxisCollapsedChange?: (collapsed: boolean) => void;
 }) {
   // Engine's vPoint move threshold — the stored points' entry-guard reference.
   const engineMovePct = dashboard.movePct;
   const live = useLiveKlines({ interval, market, symbol });
   const chartBoxRef = useRef<HTMLDivElement>(null);
   // The chart box takes whatever height the toolbar and position rows leave.
-  const height = useElementHeight(chartBoxRef, 600);
+  const box = useElementSize(chartBoxRef, { height: 600, width: 0 });
+  const { height } = box;
+  // PROD:LAYOUT_STORAGE — the price axis is remembered per grid position; until
+  // toggled, it starts collapsed on a narrow chart.
+  const axisHidden = axisCollapsed ?? (box.width > 0 && box.width < COMPACT_AXIS_WIDTH);
 
   // Overlays fold closed candles only, so they rebuild when a candle
   // closes or history loads — not on every live tick.
@@ -143,8 +155,18 @@ export default function LiveChart({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [closedKey],
   );
-  const [placing, setPlacing] = useState<TradePlanSide | null>(null);
   const [measuring, setMeasuring] = useState(false);
+  /** Where the chart was right-clicked, while its menu is open. */
+  const [menu, setMenu] = useState<ChartContextMenuEvent | null>(null);
+  // Esc leaves measure mode even before the first point is set.
+  useEffect(() => {
+    if (!measuring) return undefined;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setMeasuring(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [measuring]);
   // PROD:MANUAL_POSITION_FROM_LIVE — the coin's open positions are drawn
   // beside the operator's drawings. Each drawing carries the position's size
   // and PnL, an edit button (drag its TP, SL and timeout) and a close button.
@@ -220,48 +242,32 @@ export default function LiveChart({
     plans.add({ ...drawing, id: `d${entry.id}` });
     setNotice(`${symbol} entry disarmed. Its drawing is back for you to edit or arm again.`);
   };
-  const placePlan = (point: TradePlanPoint, stepMs: number) => {
-    if (!placing) return;
+  /** Draws a long or short plan at the right-clicked price and bar. */
+  const drawAt = (side: TradePlanSide, at: ChartContextMenuEvent) => {
+    if (!at.point) return;
     // A new drawing is always shown, even while plans are hidden.
     indicators.setPlan(true);
-    plans.add(tradePlan.create({ price: point.price, side: placing, stepMs, t: point.t }));
-    setPlacing(null);
+    plans.add(tradePlan.create({ price: at.point.price, side, stepMs: at.stepMs, t: at.point.t }));
   };
 
   return (
     <Box sx={{ display: "flex", flexDirection: "column", gap: 1, height: "100%", minHeight: 0 }}>
-      {/* Narrower than one row of controls and labelled buttons, the buttons show only their icon. */}
-      <Box sx={{ alignItems: "center", display: "flex", flexWrap: "wrap", gap: 1, ...toolbarCompact.sx(940) }}>
+      {/* Drawing, measuring and indicators live in the chart's right-click menu. */}
+      <Box sx={{ alignItems: "center", display: "flex", flexWrap: "wrap", gap: 1 }}>
         {controls}
-        <IndicatorsMenu hasVPoints indicators={indicators} />
-        <TradePlanButtons
-          disabled={!lastCandle}
-          onPlacingChange={(side) => {
-            setPlacing(side);
-            if (side) setMeasuring(false);
-          }}
-          placing={placing}
-        />
-        <Tooltip
-          arrow
-          title="Measure: click a first point, then a second, to see the price change, its percent, and the bars and time between them. It stays on the chart and is saved with your drawings: click it to drag its ends or the box, or to delete it. Shift+click measures at any time without saving; the next click or Esc clears that one."
-        >
-          <Button
-            color={measuring ? "primary" : "inherit"}
-            disabled={!lastCandle}
-            onClick={() => {
-              setMeasuring(!measuring);
-              setPlacing(null);
-            }}
+        {live.status === "live" ? (
+          <LivePulse />
+        ) : (
+          <Chip color={chip.color} label={chip.label} size="small" variant="outlined" />
+        )}
+        {measuring && (
+          <Chip
+            color="primary"
+            label="Measuring: click two points · Esc cancels"
+            onDelete={() => setMeasuring(false)}
             size="small"
-            startIcon={<StraightenIcon fontSize="small" />}
-            sx={{ height: 34, textTransform: "none" }}
-            variant={measuring ? "contained" : "outlined"}
-          >
-            <span className={toolbarCompact.label}>Measure</span>
-          </Button>
-        </Tooltip>
-        <Chip color={chip.color} label={chip.label} size="small" variant="outlined" />
+          />
+        )}
         {live.loadingOlder && (
           <Typography color="text.secondary" variant="caption">
             Loading older candles…
@@ -284,6 +290,27 @@ export default function LiveChart({
         />
       )}
       <Box ref={chartBoxRef} sx={{ flex: 1, minHeight: 120, overflow: "hidden", position: "relative" }}>
+        {onAxisCollapsedChange && (
+          <IconButton
+            aria-label={axisHidden ? "Show the price axis" : "Collapse the price axis"}
+            onClick={() => onAxisCollapsedChange(!axisHidden)}
+            size="small"
+            sx={{
+              bgcolor: "background.paper",
+              border: 1,
+              borderColor: "divider",
+              p: 0.125,
+              position: "absolute",
+              right: 4,
+              top: 4,
+              zIndex: 3,
+              "&:hover": { bgcolor: "background.paper" },
+            }}
+            title={axisHidden ? "Show the price axis" : "Collapse the price axis"}
+          >
+            {axisHidden ? <ChevronLeftIcon sx={{ fontSize: 16 }} /> : <ChevronRightIcon sx={{ fontSize: 16 }} />}
+          </IconButton>
+        )}
         {live.loading && (
           <Box sx={{ display: "flex", justifyContent: "center", left: 0, position: "absolute", right: 0, top: 80, zIndex: 4 }}>
             <CircularProgress />
@@ -315,8 +342,8 @@ export default function LiveChart({
           followLatest
           height={height}
           markers={markers}
+          onChartContextMenu={setMenu}
           onNearLeftEdge={live.loadOlder}
-          onPlaceTradePlan={placePlan}
           onSelectTradePlan={plans.select}
           onTradePlanAction={(plan, action) => {
             if (positionPlans.act(plan, action)) return;
@@ -329,14 +356,22 @@ export default function LiveChart({
           }}
           overlayBands={overlays.overlayBands}
           overlayLabels={indicators.config.labels}
+          priceAxis={!axisHidden}
           overlayLines={overlays.overlayLines}
           measures={plans.measures}
           measuring={measuring}
           onMeasuresChange={plans.setMeasures}
           onMeasuringChange={setMeasuring}
-          placingTradePlan={Boolean(placing)}
           selectedTradePlanId={plans.selectedId}
           tradePlans={indicators.config.plan ? drawnPlans : undefined}
+        />
+        <ChartContextMenu
+          decimals={priceDecimals}
+          indicators={indicators}
+          menu={menu}
+          onClose={() => setMenu(null)}
+          onDraw={drawAt}
+          onMeasure={() => setMeasuring(true)}
         />
       </Box>
       {entryPlan && dashboard.state && lastCandle && (

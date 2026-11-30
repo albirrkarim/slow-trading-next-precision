@@ -3,7 +3,7 @@
  * marker layer plus any number of independently configured anchored-VWAP,
  * Supertrend, and EMA instances. A chart preference only, never read by the
  * engine. Stored with compact keys (`encode`/`decode`): on the server in
- * `prod/chart-indicators.json` while signed in, else in this browser.
+ * the `ind` section of `prod/layout.json` while signed in, else in this browser.
  */
 
 import indicators, {

@@ -1,7 +1,7 @@
 /**
  * The operator's drawings on /live, per coin: trade plans (Long/Short) and
  * saved measurements. Visual only — nothing here reaches the engine.
- * Stored on the server in `prod/live-drawings.json` while signed in, in the
+ * Stored on the server in the `draw` section of `prod/layout.json` while signed in, in the
  * browser otherwise. Pure: parsing untrusted copies and merging two of them.
  */
 import type { MeasurePoint } from "./chart-measure";

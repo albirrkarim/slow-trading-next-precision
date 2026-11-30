@@ -17,9 +17,10 @@ import {
   Tooltip,
   Typography,
 } from "@mui/material";
-import { useRef, useState, useSyncExternalStore } from "react";
+import { useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import { useChartIndicators } from "@/components/charts/indicators/useChartIndicators";
+import layoutStore from "@/components/charts/layout-store";
 import { useFillHeight } from "@/components/charts/useFillHeight";
 import DarkToggle from "@/components/ui/DarkToggle";
 import SidebarButton from "@/components/ui/SidebarButton";
@@ -38,11 +39,13 @@ import { LIVE_INTERVALS } from "./useLiveKlines";
 
 const SELECT_SX = { fontSize: "0.875rem", height: 34, minWidth: 88 } as const;
 
-/** The saved grid; an alert link (`/live?symbol=SOL…`) names the first chart's coin. */
-function readLayout(): LiveLayout {
-  const linked = normalizeCoin(new URLSearchParams(window.location.search).get("symbol") ?? "");
-  return liveLayout.read(LIVE_INTERVALS, linked);
+/** The coin an alert link (`/live?symbol=SOL…`) names, shown on the first chart until a coin is picked. */
+function linkedCoin(): string {
+  return normalizeCoin(new URLSearchParams(window.location.search).get("symbol") ?? "");
 }
+
+const selectGrid = () => layoutStore.snapshot().grid;
+const noGrid = () => null;
 
 /** False during SSR and hydration, true after — storage is client-only. */
 function useMounted(): boolean {
@@ -60,8 +63,15 @@ function useMounted(): boolean {
  */
 export default function LivePage() {
   const mounted = useMounted();
-  const [chosen, setChosen] = useState<LiveLayout | null>(null);
-  const layout = chosen ?? (mounted ? readLayout() : null);
+  // PROD:LAYOUT_STORAGE — the grid is saved with the chart workspace (prod/layout.json).
+  const stored = useSyncExternalStore(layoutStore.subscribe, selectGrid, noGrid);
+  /** Bumped when the address stops naming a coin, so the first chart shows the stored one. */
+  const [linkVersion, setLinkVersion] = useState(0);
+  const layout = useMemo(
+    () => (mounted ? liveLayout.fromStored(stored, LIVE_INTERVALS, linkedCoin()) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [mounted, stored, linkVersion],
+  );
   /** Index of the chart shown alone, when one is maximized. */
   const [maximized, setMaximized] = useState<number | null>(null);
   const dashboard = useLiveDashboard();
@@ -78,12 +88,9 @@ export default function LivePage() {
   const gridRef = useRef<HTMLDivElement>(null);
   const gridHeight = useFillHeight(gridRef, { enabled: true, fallback: 700, min: 360, reserve: 8 });
 
-  const change = (update: (current: LiveLayout) => LiveLayout) =>
-    setChosen((current) => {
-      const next = update(current ?? readLayout());
-      liveLayout.write(next);
-      return next;
-    });
+  const change = (update: (current: LiveLayout) => LiveLayout) => {
+    if (layout) layoutStore.grid.set(liveLayout.toStored(update(layout)));
+  };
   const updatePane = (index: number, patch: Partial<LiveSelection>) => {
     change((current) => ({
       ...current,
@@ -92,6 +99,7 @@ export default function LivePage() {
     // The address stops naming a coin once the operator picks one.
     if (patch.symbol && window.location.search) {
       window.history.replaceState(window.history.state, "", window.location.pathname);
+      setLinkVersion((version) => version + 1);
     }
   };
 
@@ -172,6 +180,8 @@ export default function LivePage() {
                   </Tooltip>
                 )
               }
+              axisCollapsed={pane.axisCollapsed}
+              onAxisCollapsedChange={(axisCollapsed) => updatePane(index, { axisCollapsed })}
               controls={
                 <>
                   <CoinPicker

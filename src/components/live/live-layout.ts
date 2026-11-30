@@ -1,20 +1,22 @@
 /**
  * `/live` chart grid: how many charts are shown and what each one shows.
- * Kept in this browser. Pure helpers plus the storage read/write.
+ * Stored in the chart workspace (`grid` in `prod/layout.json`); these pure
+ * helpers convert it to and from what the page uses.
  */
 import type { IntervalKlines } from "@/lib/exchange";
+import { MAX_COLUMNS, MAX_ROWS, type StoredGrid } from "@/lib/system/utils/ui/layout-file";
 
 import type { LiveMarket } from "./binanceLiveSocket";
 
-/** Largest grid offered: 4 columns × 3 rows, 12 charts. */
-export const MAX_COLUMNS = 4;
-export const MAX_ROWS = 3;
+export { MAX_COLUMNS, MAX_ROWS };
 
 /** What one chart of the grid shows. */
 export interface LiveSelection {
   symbol: string;
   interval: IntervalKlines;
   market: LiveMarket;
+  /** Price axis collapsed (true) or shown (false); unset follows the chart's width. */
+  axisCollapsed?: boolean;
 }
 
 export interface LiveLayout {
@@ -28,10 +30,6 @@ export interface LiveLayout {
   panes: LiveSelection[];
 }
 
-const STORAGE_KEY = "precision:live-layout:v1";
-/** The single-chart selection saved before the grid existed. */
-const LEGACY_KEY = "precision:live-chart:v1";
-
 const DEFAULT_SELECTION: LiveSelection = { interval: "15m", market: "FUTURES", symbol: "BTC" };
 
 function clamp(value: unknown, max: number): number {
@@ -39,13 +37,14 @@ function clamp(value: unknown, max: number): number {
   return Number.isFinite(number) ? Math.min(max, Math.max(1, number)) : 1;
 }
 
-/** A stored `{s, i, m}` as a selection, falling back per field. */
+/** A stored `{s, i, m, ax}` as a selection, falling back per field. */
 function readSelection(raw: unknown, intervals: readonly IntervalKlines[]): LiveSelection {
-  const item = (raw && typeof raw === "object" ? raw : {}) as { i?: unknown; m?: unknown; s?: unknown };
+  const item = (raw && typeof raw === "object" ? raw : {}) as { ax?: unknown; i?: unknown; m?: unknown; s?: unknown };
   return {
     interval: intervals.includes(item.i as IntervalKlines) ? (item.i as IntervalKlines) : DEFAULT_SELECTION.interval,
     market: item.m === "SPOT" ? "SPOT" : "FUTURES",
     symbol: typeof item.s === "string" && item.s ? item.s : DEFAULT_SELECTION.symbol,
+    ...(item.ax === 1 || item.ax === 0 ? { axisCollapsed: item.ax === 1 } : {}),
   };
 }
 
@@ -58,7 +57,9 @@ function fill(panes: LiveSelection[], count: number, coins: string[]): LiveSelec
   while (next.length < count) {
     const used = new Set(next.map((pane) => pane.symbol));
     const symbol = coins.find((coin) => !used.has(coin)) ?? next[0].symbol;
-    next.push({ ...next[0], symbol });
+    // A new position starts with the axis following its width.
+    const { axisCollapsed: _axis, ...first } = next[0];
+    next.push({ ...first, symbol });
   }
   return next;
 }
@@ -70,47 +71,35 @@ function resize(layout: LiveLayout, columns: number, rows: number, coins: string
 }
 
 /**
- * The saved layout, else the older single-chart selection as a 1 × 1 grid,
- * else the default. `linkedSymbol` (from an alert link) replaces the first
- * chart's coin.
+ * The stored grid as the page uses it, else one default chart.
+ * `linkedSymbol` (from an alert link) replaces the first chart's coin.
  */
-function read(intervals: readonly IntervalKlines[], linkedSymbol: string): LiveLayout {
-  const parse = (key: string): unknown => {
-    try {
-      return JSON.parse(window.localStorage.getItem(key) ?? "null");
-    } catch {
-      return null;
-    }
-  };
-  const saved = parse(STORAGE_KEY) as { c?: unknown; r?: unknown; p?: unknown } | null;
-  const panes = Array.isArray(saved?.p)
-    ? saved.p.map((pane) => readSelection(pane, intervals))
-    : [readSelection(parse(LEGACY_KEY), intervals)];
+function fromStored(stored: StoredGrid | null, intervals: readonly IntervalKlines[], linkedSymbol: string): LiveLayout {
+  const panes = stored ? stored.p.map((pane) => readSelection(pane, intervals)) : [];
   const layout: LiveLayout = {
-    columns: clamp(saved?.c, MAX_COLUMNS),
+    columns: clamp(stored?.c, MAX_COLUMNS),
     panes: fill(panes, 1, []),
-    rows: clamp(saved?.r, MAX_ROWS),
+    rows: clamp(stored?.r, MAX_ROWS),
   };
   layout.panes = fill(layout.panes, layout.columns * layout.rows, []);
   if (linkedSymbol) layout.panes[0] = { ...layout.panes[0], symbol: linkedSymbol };
   return layout;
 }
 
-function write(layout: LiveLayout): void {
-  try {
-    window.localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({
-        c: layout.columns,
-        p: layout.panes.map((pane) => ({ i: pane.interval, m: pane.market, s: pane.symbol })),
-        r: layout.rows,
-      }),
-    );
-  } catch {
-    // Storage unavailable — the layout simply won't persist.
-  }
+/** The layout in its stored form. */
+function toStored(layout: LiveLayout): StoredGrid {
+  return {
+    c: layout.columns,
+    p: layout.panes.map((pane) => ({
+      i: pane.interval,
+      m: pane.market,
+      s: pane.symbol,
+      ...(pane.axisCollapsed === undefined ? {} : { ax: pane.axisCollapsed ? 1 : 0 }),
+    })),
+    r: layout.rows,
+  };
 }
 
-const liveLayout = { read, resize, write } as const;
+const liveLayout = { fromStored, resize, toStored } as const;
 
 export default liveLayout;

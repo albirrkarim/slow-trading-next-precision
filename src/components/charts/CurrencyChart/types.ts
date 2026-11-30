@@ -152,6 +152,10 @@ export interface ChartProps {
     onTradePlansChange?: (plans: TradePlan[]) => void;
     /** Plan pressed on the chart, or null for a click on empty chart. */
     onSelectTradePlan?: (id: string | null) => void;
+    /** Show the right price axis (default true). */
+    priceAxis?: boolean;
+    /** A right-click on the plot (no browser menu), with the bar-snapped point under the pointer. */
+    onChartContextMenu?: (menu: ChartContextMenuEvent) => void;
     /** Placement mode: the next click on empty chart goes to `onPlaceTradePlan`. */
     placingTradePlan?: boolean;
     /** Bar-snapped click point (ms, price) and the bar spacing, ms. */
@@ -166,4 +170,14 @@ export interface ChartProps {
     measures?: ChartMeasure[];
     /** A measurement was added, moved or deleted; without it every measurement is temporary. */
     onMeasuresChange?: (measures: ChartMeasure[]) => void;
+}
+
+/** A right-click on a chart's plot. */
+export interface ChartContextMenuEvent {
+    clientX: number;
+    clientY: number;
+    /** Price and bar-snapped time under the pointer; null outside the loaded bars. */
+    point: TradePlanPoint | null;
+    /** One bar's length in ms. */
+    stepMs: number;
 }

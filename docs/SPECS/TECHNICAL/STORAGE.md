@@ -26,31 +26,54 @@ by trading cycles.
 
 TC: `PROD:INSTANCE_IP_STORAGE`
 
-The operator's `/live` drawings are stored in `prod/live-drawings.json` as
-compact JSON, keyed by base symbol:
-`{ "SOL": { "plans": TradePlan[], "measures": [{ "id", "a": { "t", "price" }, "b": { "t", "price" } }] } }`.
-Only a plan's stored fields are kept (`id`, `side`, `t`, `end`, `entry`,
-`sl`, `tp`); a coin without drawings is removed; at most 100 plans and 100
-measurements are kept per coin. The file is not mode-specific: sandbox and
-live show the same drawings.
+The operator's chart workspace is one file, `prod/layout.json`, in compact
+JSON with three sections:
+
+```json
+{ "v": 1,
+  "grid": { "c": 2, "r": 2, "p": [{ "s": "SOL", "m": "FUTURES", "i": "5m", "ax": 1 }] },
+  "ind": { "v": 1, "lb": 0, "p": {}, "w": [], "t": [], "m": [] },
+  "draw": { "SOL": { "plans": [], "measures": [] } } }
+```
+
+- `grid`: the `/live` grid, columns `c` and rows `r` (at most 4 × 3), and
+  one entry per position, row by row: coin `s`, market `m`, timeframe `i`,
+  and `ax` for the price axis (1 collapsed, 0 shown, absent follows the
+  chart's width). It may hold more positions than the grid shows, so a
+  smaller grid keeps the hidden ones for when it grows again.
+- `ind`: the indicator list every chart shares (the VWAP, Supertrend and EMA
+  instances, and the Volatility Points, Trade Plan and price-axis label
+  switches), in the same compact form the browser used.
+- `draw`: the `/live` drawings, keyed by base symbol:
+  `{ "plans": TradePlan[], "measures": [{ "id", "a": { "t", "price" }, "b": { "t", "price" } }] }`.
+  Only a plan's stored fields are kept (`id`, `side`, `t`, `end`, `entry`,
+  `sl`, `tp`); a coin without drawings is removed; at most 100 plans and 100
+  measurements are kept per coin.
+
+`GET /api/system/layout` returns the file as `{ layout }`; `PUT` takes a
+change to one or more sections, `{ grid?, ind?, draw?: { symbol, plans,
+measures } }`, where `draw` replaces only that coin. Anything malformed is
+dropped on save, and a grid or list that is not usable leaves the stored one.
+The file is not mode-specific: sandbox and live show the same workspace.
+
+Before `layout.json`, the drawings and the indicator list were in
+`prod/live-drawings.json` and `prod/chart-indicators.json`. While
+`layout.json` does not exist, reads use those files; the first write folds
+them into `layout.json` and removes them.
+
+In the browser one store holds the workspace for the page. Signed out, it is
+kept in the browser instead. The first time a page loads signed in, a
+section the server lacks takes the browser's copy (drawings are merged per
+coin: the server's version of a drawing with the same id wins), and the
+browser's copies are cleared once the server holds them. Edits are saved per
+section shortly after the last change, and the page takes the server's
+latest copy again when its window regains focus. The file is under the
+instance's storage root, so the debug storage push and clone carry the whole
+workspace between servers.
+
+TC: `PROD:LAYOUT_STORAGE`
 
 TC: `PROD:LIVE_DRAWINGS`
-
-The chart indicator list (the VWAP, Supertrend and EMA instances, and the
-Volatility Points, Trade Plan and price-axis label switches) is one list
-shared by every chart. It is stored in `prod/chart-indicators.json` in the
-same compact form the browser used (`v`, `pl`, `lb`, `p`, `w`, `t`, `m`;
-`GET`/`PUT /api/system/chart-indicators`); malformed entries are dropped on
-save. Signed out, it is kept in the browser instead. The first time a chart
-loads signed in, the browser's list moves to the server when the server has
-none yet; when the server already has one, the server's wins. Either way the
-browser's copy is then cleared. Edits are saved shortly after the last
-change, and the page takes the server's latest list again when its window
-regains focus. Both files sit under the instance's storage root, so the
-debug storage push and clone carry the drawings and the indicator list
-between servers.
-
-TC: `PROD:CHART_INDICATORS_STORAGE`
 
 TC: `PROD:NAVBAR_INSTANCE_IP_COPY`
 
