@@ -411,6 +411,73 @@ describe("backtestBlackSwan.riskSentinel", () => {
     expect(state.blackSwanProtective).toBe(true);
   });
 
+  it("returns straight to NORMAL when data comes back healthy after an outage", async () => {
+    // BOTH:BLACK_SWAN_DATA_OUTAGE
+    const getKlines = klinesReturning({
+      BTC: (endTime) => (endTime === NOW ? [] : windowCandles(endTime, 100)),
+    });
+    const { context, state } = makeContext({
+      blackSwan: { enabled: true, recoveryCooldownMinutes: 60 },
+      getKlines,
+    });
+    const hook = backtestBlackSwan.riskSentinel.create();
+
+    const outage = await hook(context);
+    expect(outage?.summary).toMatch(/WATCH \(DATA_STALE\)/);
+    expect(state.blackSwanProtective).toBe(true);
+
+    state.currentTime += 30 * MINUTE_MS;
+    const back = await hook(context);
+    expect(back?.summary).toMatch(/NORMAL \(HEALTHY\)/);
+    expect(state.blackSwanProtective).toBe(false);
+    expect(guard.allows(entryDecision(), context)).toBe(true);
+  });
+
+  it("keeps the cooldown when BTC crossed a warning level during the outage", async () => {
+    // BOTH:BLACK_SWAN_DATA_OUTAGE
+    const dipOpen = NOW + 10 * MINUTE_MS;
+    const getKlines = klinesReturning({
+      BTC: (endTime) =>
+        endTime === NOW
+          ? []
+          : windowCandles(endTime, 100).map((kline) =>
+              kline[0] >= dipOpen && kline[0] < dipOpen + 2 * MINUTE_MS
+                ? candle(Number(kline[0]), 95)
+                : kline,
+            ),
+    });
+    const { context, state } = makeContext({ getKlines });
+    const hook = backtestBlackSwan.riskSentinel.create();
+
+    await hook(context);
+    state.currentTime += 30 * MINUTE_MS;
+    const back = await hook(context);
+    // BTC reads healthy again now, but the dip was never evaluated.
+    expect(back?.summary).toMatch(/RECOVERY \(COOLDOWN\)/);
+    expect(state.blackSwanProtective).toBe(true);
+  });
+
+  it("keeps the cooldown when a warning came before the data went stale", async () => {
+    // BOTH:BLACK_SWAN_DATA_OUTAGE
+    const getKlines = klinesReturning({
+      BTC: (endTime) =>
+        endTime === NOW
+          ? windowCandles(NOW, 95)
+          : endTime === NOW + MINUTE_MS
+            ? []
+            : windowCandles(endTime, 100),
+    });
+    const { context, state } = makeContext({ getKlines });
+    const hook = backtestBlackSwan.riskSentinel.create();
+
+    expect((await hook(context))?.summary).toMatch(/WATCH \(BTC_WARNING\)/);
+    state.currentTime += MINUTE_MS;
+    expect((await hook(context))?.summary).toMatch(/WATCH \(DATA_STALE\)/);
+    state.currentTime += 30 * MINUTE_MS;
+    expect((await hook(context))?.summary).toMatch(/RECOVERY \(COOLDOWN\)/);
+    expect(state.blackSwanProtective).toBe(true);
+  });
+
   it("clears a seeded protective flag without candle reads when disabled", async () => {
     const getKlines = klinesReturning({ BTC: windowCandles(NOW, 90) });
     const { context, state } = makeContext({

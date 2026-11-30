@@ -27,7 +27,7 @@ const REASON_EXPLANATIONS: Record<BlackSwanReason, string> = {
   HEALTHY:
     "BTC and market breadth are within the configured protection thresholds. Trading can continue normally.",
   DATA_STALE:
-    "Recent BTC candle data is missing or stale. New entries and averaging stay blocked until fresh data arrives.",
+    "Recent BTC candle data is missing or stale, for example while the connection is down. New entries and averaging stay blocked until fresh data arrives. Trading then resumes at once, unless a warning came before or during the gap.",
   BTC_WARNING:
     "BTC crossed a warning threshold. The system is watching for broader market confirmation while blocking new risk.",
   BTC_HARD_TRIGGER:

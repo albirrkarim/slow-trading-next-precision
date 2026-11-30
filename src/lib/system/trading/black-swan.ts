@@ -95,6 +95,12 @@ export interface BlackSwanState {
   recoverySince?: number;
   /** Operator acknowledgement time for live recovery. */
   acknowledgedAt?: number;
+  /**
+   * Set on a WATCH that only missing or stale data caused: the state before
+   * it was NORMAL, so no warning or crisis is behind it. Fresh healthy data
+   * then returns straight to NORMAL, with no recovery cooldown.
+   */
+  outage?: true;
   evidence?: BlackSwanEvidence;
 }
 
@@ -365,6 +371,58 @@ function transition(
   };
 }
 
+/** True while the state is a WATCH caused only by missing or stale data. */
+function isOutage(state: BlackSwanState): boolean {
+  return (
+    state.outage === true &&
+    state.status === "WATCH" &&
+    state.reason === "DATA_STALE"
+  );
+}
+
+/** BTC drawdowns at one evaluation time, and whether they cross the warning or hard levels. */
+function readBtc(
+  config: BlackSwanConfig,
+  candles: UnifiedKline[],
+  currentTimeMs: number,
+) {
+  const btc5 = calculateDrawdown({ candles, currentTimeMs, windowMinutes: 5 });
+  const btc15 = calculateDrawdown({ candles, currentTimeMs, windowMinutes: 15 });
+  const btc60 = calculateDrawdown({ candles, currentTimeMs, windowMinutes: 60 });
+  return {
+    btc5,
+    btc15,
+    btc60,
+    warning:
+      (btc5?.pct ?? 0) <= -config.btcWarning.fiveMinuteDrawdownPct ||
+      (btc15?.pct ?? 0) <= -config.btcWarning.fifteenMinuteDrawdownPct,
+    hard:
+      (btc5?.pct ?? 0) <= -config.btcHardTrigger.fiveMinuteDrawdownPct ||
+      (btc15?.pct ?? 0) <= -config.btcHardTrigger.fifteenMinuteDrawdownPct ||
+      (btc60?.pct ?? 0) <= -config.btcHardTrigger.sixtyMinuteDrawdownPct,
+  };
+}
+
+/**
+ * True when BTC crossed a warning or hard level at the close of any candle
+ * after `since`, among the candles given. Used when data returns after an
+ * outage, to see what the detector missed; candles older than the loaded
+ * window are not covered.
+ */
+function breachedSince(
+  config: BlackSwanConfig,
+  candles: UnifiedKline[],
+  since: number,
+  currentTimeMs: number,
+): boolean {
+  return candles.some((candle) => {
+    const closeTime = Number(candle[6]);
+    if (!(closeTime > since) || closeTime > currentTimeMs) return false;
+    const missed = readBtc(config, candles, closeTime);
+    return missed.warning || missed.hard;
+  });
+}
+
 /** Evaluates one detector tick from closed candles and prior persisted state. */
 function evaluate(params: EvaluateBlackSwanParams): BlackSwanState {
   const config = normalizeConfig(params.config);
@@ -373,21 +431,11 @@ function evaluate(params: EvaluateBlackSwanParams): BlackSwanState {
     return transition(previous, "NORMAL", "DISABLED", params.currentTimeMs);
   }
 
-  const btc5 = calculateDrawdown({
-    candles: params.btcCandles,
-    currentTimeMs: params.currentTimeMs,
-    windowMinutes: 5,
-  });
-  const btc15 = calculateDrawdown({
-    candles: params.btcCandles,
-    currentTimeMs: params.currentTimeMs,
-    windowMinutes: 15,
-  });
-  const btc60 = calculateDrawdown({
-    candles: params.btcCandles,
-    currentTimeMs: params.currentTimeMs,
-    windowMinutes: 60,
-  });
+  const { btc5, btc15, btc60, warning, hard } = readBtc(
+    config,
+    params.btcCandles,
+    params.currentTimeMs,
+  );
   const evidence: BlackSwanEvidence = {
     btc: { 5: btc5, 15: btc15, 60: btc60 },
   };
@@ -405,22 +453,21 @@ function evaluate(params: EvaluateBlackSwanParams): BlackSwanState {
         evidence,
       );
     }
-    return transition(
-      previous,
-      "WATCH",
-      "DATA_STALE",
-      params.currentTimeMs,
-      evidence,
-    );
+    // BOTH:BLACK_SWAN_DATA_OUTAGE — an outage that began from NORMAL is
+    // marked, so its end is not treated as a recovery from a crash.
+    return {
+      ...transition(
+        previous,
+        "WATCH",
+        "DATA_STALE",
+        params.currentTimeMs,
+        evidence,
+      ),
+      ...(previous.status === "NORMAL" || isOutage(previous)
+        ? { outage: true as const }
+        : {}),
+    };
   }
-
-  const warning =
-    (btc5?.pct ?? 0) <= -config.btcWarning.fiveMinuteDrawdownPct ||
-    (btc15?.pct ?? 0) <= -config.btcWarning.fifteenMinuteDrawdownPct;
-  const hard =
-    (btc5?.pct ?? 0) <= -config.btcHardTrigger.fiveMinuteDrawdownPct ||
-    (btc15?.pct ?? 0) <= -config.btcHardTrigger.fifteenMinuteDrawdownPct ||
-    (btc60?.pct ?? 0) <= -config.btcHardTrigger.sixtyMinuteDrawdownPct;
 
   if (warning && params.breadthCandlesBySymbol) {
     evidence.breadth = calculateBreadth({
@@ -457,7 +504,20 @@ function evaluate(params: EvaluateBlackSwanParams): BlackSwanState {
     );
   }
 
-  if (previous.status === "NORMAL") {
+  // BOTH:BLACK_SWAN_DATA_OUTAGE — data is back and healthy after an outage
+  // with nothing behind it, and BTC crossed no level while it was unseen:
+  // no cooldown and no manual acknowledgement.
+  if (
+    previous.status === "NORMAL" ||
+    (isOutage(previous) &&
+      !breachedSince(
+        config,
+        params.btcCandles,
+        // Data was already too old to read when the outage was declared.
+        previous.since - (config.maxDataAgeMinutes + 1) * MINUTE_MS,
+        params.currentTimeMs,
+      ))
+  ) {
     return transition(
       previous,
       "NORMAL",

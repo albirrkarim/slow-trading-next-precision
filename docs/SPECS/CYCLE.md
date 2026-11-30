@@ -218,6 +218,26 @@ TC: `PROD:BLACK_SWAN_SHARED_EVIDENCE`
 
 TC: `PROD:BLACK_SWAN_ACCOUNT_STATE_FAN_OUT`
 
+### Data outage
+
+When BTC candles are missing or older than `maxDataAgeMinutes` (the internet
+connection is down, the exchange does not answer), the detector cannot see
+the market: it goes to `WATCH` with reason `DATA_STALE`, which blocks entries
+and averaging and closes nothing. A `CRISIS` stays a `CRISIS`.
+
+An outage is not a crash. When the state before it was `NORMAL`, the `WATCH`
+is marked as an outage (`outage: true` on the persisted state). Once fresh
+data is healthy again the state returns straight to `NORMAL`: no recovery
+cooldown, and no manual acknowledgement in live. The cooldown still applies
+when:
+
+- a warning, crisis or recovery was already active when the data went stale;
+- BTC crossed a warning or hard level at the close of any candle during the
+  outage, as far back as the reloaded 65-minute window shows, even if it
+  reads healthy now.
+
+TC: `BOTH:BLACK_SWAN_DATA_OUTAGE`
+
 ## 7. Freshness and Execution Boundaries
 
 Sharing a market snapshot must not weaken final order safety.

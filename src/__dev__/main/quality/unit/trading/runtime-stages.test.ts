@@ -712,6 +712,36 @@ describe("productionStages.riskSentinel", () => {
     expect(patch?.summary).toMatch(/NORMAL/);
   });
 
+  it("returns to NORMAL without cooldown or acknowledgement when data comes back after an outage", async () => {
+    // BOTH:BLACK_SWAN_DATA_OUTAGE — live, with manual recovery required.
+    const context = contextWith();
+    let online = false;
+    (context.adapter.market.getKlines as any).mockImplementation(async () => {
+      if (!online) throw new Error("network down");
+      return Array.from({ length: 65 }, (_, index) =>
+        candle(context.state.currentTime - (65 - index) * MINUTE_MS, 100),
+      );
+    });
+
+    await productionStages.riskSentinel(context);
+    expect(mocks.statusByMode.live?.blackSwan).toMatchObject({
+      outage: true,
+      reason: "DATA_STALE",
+      status: "WATCH",
+    });
+    expect(context.state.blackSwanProtective).toBe(true);
+
+    online = true;
+    context.state.currentTime += 48 * MINUTE_MS;
+    await productionStages.riskSentinel(context);
+
+    const next = mocks.statusByMode.live?.blackSwan;
+    expect(next).toMatchObject({ reason: "HEALTHY", status: "NORMAL" });
+    expect(next?.outage).toBeUndefined();
+    expect(context.state.blackSwanProtective).toBe(false);
+    expect(mocks.monitor).not.toHaveBeenCalled();
+  });
+
   it("uses streamed BTC and breadth candles after the initial history load", async () => {
     // PROD:BLACK_SWAN_SHARED_EVIDENCE
     const context = contextWith();
