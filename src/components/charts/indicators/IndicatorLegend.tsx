@@ -222,11 +222,11 @@ export default function IndicatorLegend({
   }
 
   const dots = [
-    ...(hasVPoints ? [{ color: "#ef5350", visible: config.vPoints }] : []),
+    ...(hasVPoints ? [{ color: "#ef5350", visible: config.vPoints && !config.hidden }] : []),
     ...(hasPlan ? [{ color: "linear-gradient(180deg, #26a69a 50%, #ef5350 50%)", visible: config.plan }] : []),
-    ...config.vwaps.map((item) => ({ color: item.color, visible: item.visible })),
-    ...config.supertrends.map((item) => ({ color: "linear-gradient(90deg, #26a69a 50%, #ef5350 50%)", visible: item.visible })),
-    ...config.emas.map((item) => ({ color: item.color, visible: item.visible })),
+    ...config.vwaps.map((item) => ({ color: item.color, visible: item.visible && !config.hidden })),
+    ...config.supertrends.map((item) => ({ color: "linear-gradient(90deg, #26a69a 50%, #ef5350 50%)", visible: item.visible && !config.hidden })),
+    ...config.emas.map((item) => ({ color: item.color, visible: item.visible && !config.hidden })),
   ];
 
   return (
@@ -247,6 +247,18 @@ export default function IndicatorLegend({
     >
       <Box sx={{ alignItems: "center", display: "flex", pr: 0.5 }}>
         <LegendToggle dots={dots} onToggle={() => setChosen(!open)} open={open} />
+        <IconButton
+          onClick={() => indicators.setHidden(!config.hidden)}
+          size="small"
+          sx={ACTION_SX}
+          title={
+            config.hidden
+              ? "Show the indicators again"
+              : "Hide every indicator on the chart (drawings and positions stay)"
+          }
+        >
+          {config.hidden ? <VisibilityOffIcon /> : <VisibilityIcon />}
+        </IconButton>
         <IconButton
           onClick={() => indicators.setLabels(!config.labels)}
           size="small"
@@ -272,7 +284,7 @@ export default function IndicatorLegend({
             vPointSource ? (anchorEl) => setEditing({ id: VPOINTS_ID, anchorEl }) : undefined
           }
           onToggle={() => indicators.setVPoints(!config.vPoints)}
-          visible={config.vPoints}
+          visible={config.vPoints && !config.hidden}
         >
           {vPointSource && (
             <IconButton
@@ -307,7 +319,7 @@ export default function IndicatorLegend({
           onToggle={() =>
             indicators.updateVwap(item.id, { visible: !item.visible })
           }
-          visible={item.visible}
+          visible={item.visible && !config.hidden}
         >
           <ItemActions
             onDuplicate={() => indicators.duplicateVwap(item.id)}
@@ -329,7 +341,7 @@ export default function IndicatorLegend({
           onToggle={() =>
             indicators.updateSupertrend(item.id, { visible: !item.visible })
           }
-          visible={item.visible}
+          visible={item.visible && !config.hidden}
         >
           <ItemActions
             onDuplicate={() => indicators.duplicateSupertrend(item.id)}
@@ -349,7 +361,7 @@ export default function IndicatorLegend({
           )}
           onLabelClick={(anchorEl) => setEditing({ id: item.id, anchorEl })}
           onToggle={() => indicators.updateEma(item.id, { visible: !item.visible })}
-          visible={item.visible}
+          visible={item.visible && !config.hidden}
         >
           <ItemActions
             onDuplicate={() => indicators.duplicateEma(item.id)}

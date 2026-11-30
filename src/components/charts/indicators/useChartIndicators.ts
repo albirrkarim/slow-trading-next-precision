@@ -36,6 +36,7 @@ export function useChartIndicators() {
         update((prev) => ({ ...prev, vPoints })),
       setPlan: (plan: boolean) => update((prev) => ({ ...prev, plan })),
       setLabels: (labels: boolean) => update((prev) => ({ ...prev, labels })),
+      setHidden: (hidden: boolean) => update((prev) => ({ ...prev, hidden })),
       updateVPointSource: (patch: Partial<VPointSourceConfig>) =>
         update((prev) => ({ ...prev, vPointSource: { ...prev.vPointSource, ...patch } })),
       addVwap: () =>

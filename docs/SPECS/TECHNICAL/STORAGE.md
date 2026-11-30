@@ -44,7 +44,10 @@ JSON with four sections:
   smaller grid keeps the hidden ones for when it grows again.
 - `ind`: the indicator list every chart shares (the VWAP, Supertrend and EMA
   instances, and the Volatility Points, Trade Plan and price-axis label
-  switches), in the same compact form the browser used.
+  switches), in the same compact form the browser used. `hd: 1` hides every
+  indicator at once (the eye on the list's top row) while each keeps its own
+  on/off setting; trade plans and drawings stay shown, and no indicator
+  candles are fetched while hidden.
 - `draw`: the `/live` drawings, keyed by base symbol:
   `{ "plans": TradePlan[], "measures": [{ "id", "a": { "t", "price" }, "b": { "t", "price" } }] }`.
   Only a plan's stored fields are kept (`id`, `side`, `t`, `end`, `entry`,

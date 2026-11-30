@@ -172,6 +172,51 @@ private Binance request helper and therefore the same queue and cooldown gate.
 Browser clients do not own request coordination. Their server-side Binance
 callbacks all join the process-wide queue and read the persistent cooldown gate.
 
+**Chart candles (`/api/market/klines`).** A request with an explicit window
+asks for closed candles, which never change, so they are answered from a disk
+cache per exchange, market, coin and timeframe (minute, hour and day
+timeframes). Only candles not seen yet are downloaded: the part before the
+cached window (scroll-back) or after it (newly closed candles). Requests for
+one series run one after another, so two charts never download the same
+candles; a window far newer than the cached one replaces it, one far older is
+downloaded without being cached. A download that comes back without the
+newest closed candle is not repeated for 15 seconds.
+
+The cache is files, not memory: `storage/cache/klines/<exchange>/<market>/
+<symbol>/<interval>/` holds `meta.json` (`{ from, lastOpen, n }`) and one
+compact file per 1,000 candles. Only that small index is kept in the process;
+a request reads just the files its window touches. It caches up to 200,000
+candles per series (about two years of 5m candles), 80 series and 300,000
+candles in total (roughly 60 MB on disk); the least recently used series is
+dropped first. Nothing cached is dropped to make room for older history:
+scroll-back beyond a series' limit is still answered, downloaded each time
+without being cached. The cached window starts on a candle's open, so the
+older part ends exactly one candle before it. The folder is beside
+`storage/persistent` (on Railway `/storage/cache/klines`, on the volume), so
+it survives a restart and is never part of the storage push or clone.
+
+**`/live` page.**
+
+- Live candles come from the browser's own Binance websocket per chart, not
+  from REST.
+- Each chart re-reads its recent 100 candles and volatility points every
+  5 minutes (the cache answers it; at most the newly closed candles are
+  downloaded), and once after a websocket reconnect.
+- Indicator source candles (the 1h/4h history an EMA or Supertrend folds) are
+  loaded once per chart; afterwards only the candles of that timeframe that
+  closed since are fetched, and nothing is fetched until one has. When the
+  chart loads older candles, only the part before what is loaded is fetched.
+  A failed or incomplete read is not repeated for 30 seconds.
+- Scroll-back asks for as many candles as the chart shows empty space for,
+  between 1,000 and 6,000 per request, so a zoomed-out chart fills in a few
+  requests.
+- The page's polling (dashboard state and pending entries every 15 seconds,
+  alert status every 30 seconds, the 5-minute chart refresh) stops while the
+  browser tab is hidden and runs once when it is shown again. None of these
+  three polls calls Binance.
+
+TC: `PROD:KLINE_CACHE`
+
 TC: `PROD:DASHBOARD_PERSISTED_BALANCE`
 
 TC: `PROD:MANUAL_ACCOUNT_BALANCE_REFRESH`

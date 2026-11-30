@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { endpoints } from "@/components/endpoints";
 import type { RuntimeDashboardState } from "@/lib/system/dashboard";
+import { pollWhileVisible } from "./poll-while-visible";
 
 /** Engine's built-in move threshold when the dashboard config is unavailable. */
 const DEFAULT_MOVE_PCT = 5;
@@ -57,10 +58,11 @@ export function useLiveDashboard(): LiveDashboard {
         if (active && next) setState(next);
       });
     void load();
-    const timer = window.setInterval(() => void load(), REFRESH_MS);
+    // A hidden tab does not poll; it catches up when shown again.
+    const stop = pollWhileVisible(() => void load(), REFRESH_MS);
     return () => {
       active = false;
-      window.clearInterval(timer);
+      stop();
     };
   }, []);
 

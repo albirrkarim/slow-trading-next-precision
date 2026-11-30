@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import { endpoints } from "@/components/endpoints";
 import type { ManualAlertConfig, ManualAlertRuleStatus } from "@/lib/system/alerts/types";
+import { pollWhileVisible } from "../poll-while-visible";
 
 interface AlertsResponse {
   config: ManualAlertConfig;
@@ -70,10 +71,11 @@ export function useAlerts(): AlertsApi {
         }
       });
     void load(true);
-    const timer = window.setInterval(() => void load(false), REFRESH_MS);
+    // A hidden tab does not poll; it catches up when shown again.
+    const stop = pollWhileVisible(() => void load(false), REFRESH_MS);
     return () => {
       active = false;
-      window.clearInterval(timer);
+      stop();
     };
   }, []);
 

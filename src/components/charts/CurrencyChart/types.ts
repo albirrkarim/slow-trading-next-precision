@@ -139,7 +139,9 @@ export interface ChartProps {
      * oldest loaded candle — the owner prepends older history, and the
      * chart keeps the viewport on the same candles.
      */
-    onNearLeftEdge?: () => void;
+    onNearLeftEdge?: (emptyBars: number) => void;
+    /** The visible bar range changed (bar positions; `from` is the leftmost visible bar's index). */
+    onVisibleRangeChange?: (range: { from: number; to: number }) => void;
     /** Live mode: a viewport parked on the newest bar scrolls with new bars. */
     followLatest?: boolean;
     /**

@@ -10,11 +10,29 @@ import { systemLog } from "@/lib/system/logging";
 import type { VolatilityPoint } from "@/lib/system/types/market";
 
 import binanceLiveSocket, { type LiveMarket } from "./binanceLiveSocket";
+import { pollWhileVisible } from "./poll-while-visible";
 
 /** Candles per history request — one Binance REST page. */
 const CHUNK_BARS = 1000;
+/** Most candles one scroll-back request asks for. */
+const MAX_OLDER_BARS = 6000;
+/**
+ * Releasing scrolled-back history: once more than `RELEASE_ABOVE_BARS` candles
+ * are loaded and the chart has shown only its newest `RELEASE_VIEW_BARS` for
+ * `RELEASE_AFTER_MS`, everything but the newest `KEEP_BARS` is dropped from
+ * the browser. Scrolling back again loads it from the server's disk cache.
+ */
+const RELEASE_ABOVE_BARS = 3000;
+const RELEASE_VIEW_BARS = 1000;
+const KEEP_BARS = 2000;
+const RELEASE_AFTER_MS = 60_000;
 /** Gap-fill + new-vPoint refresh cadence. */
-const REFRESH_MS = 60_000;
+/**
+ * How often a chart re-reads its recent candles and volatility points. The
+ * stream already delivers every candle, and a reconnect patches what it
+ * missed, so this only brings in new volatility points (found on 5m candles).
+ */
+const REFRESH_MS = 5 * 60_000;
 /** Live ticks are batched into React state at most this often. */
 const FLUSH_MS = 500;
 
@@ -186,28 +204,35 @@ export function useLiveKlines({
         return current;
       });
     }, FLUSH_MS);
-    const refreshTimer = setInterval(() => void refresh(), REFRESH_MS);
+    // A hidden tab does not refresh; it catches up when shown again.
+    const stopRefresh = pollWhileVisible(() => void refresh(), REFRESH_MS);
 
     return () => {
       controller.abort();
       socket.close();
       clearInterval(flush);
-      clearInterval(refreshTimer);
+      stopRefresh();
     };
   }, [interval, intervalMs, market, symbol]);
 
-  /** Prepends the next older chunk; no-op while one is loading or at the start of history. */
-  const loadOlder = useCallback(() => {
+  /**
+   * Prepends the next older chunk; no-op while one is loading or at the start
+   * of history. `emptyBars` is how much empty space the chart shows left of
+   * the data: a zoomed-out chart loads that much in one request (up to
+   * `MAX_OLDER_BARS`), not a thousand candles at a time.
+   */
+  const loadOlder = useCallback((emptyBars = 0) => {
     const first = candlesRef.current[0];
     if (!first || olderInFlight.current || reachedStart) return;
     olderInFlight.current = true;
     setLoadingOlder(true);
     const endMs = first.time * 1000 - 1;
+    const bars = Math.min(MAX_OLDER_BARS, Math.max(CHUNK_BARS, Math.ceil(emptyBars) + CHUNK_BARS / 2));
     fetchHistory({
       endMs,
       interval,
       market,
-      startMs: endMs - CHUNK_BARS * intervalMs,
+      startMs: endMs - bars * intervalMs,
       symbol,
     })
       .then((chunk) => {
@@ -225,7 +250,41 @@ export function useLiveKlines({
       });
   }, [interval, intervalMs, market, reachedStart, symbol]);
 
-  return { candles, error, intervalMs, loadOlder, loading, loadingOlder, points, reachedStart, status };
+  const releaseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (releaseTimer.current) clearTimeout(releaseTimer.current);
+    },
+    [],
+  );
+  /**
+   * Told the chart's leftmost visible bar (its index in `candles`). While the
+   * view stays on the newest candles, scrolled-back history is released after
+   * a minute; looking back again before that keeps it.
+   */
+  const noteVisibleFrom = useCallback((fromIndex: number) => {
+    const total = candlesRef.current.length;
+    const atPresent = total > RELEASE_ABOVE_BARS && fromIndex >= total - RELEASE_VIEW_BARS;
+    if (!atPresent) {
+      if (releaseTimer.current) clearTimeout(releaseTimer.current);
+      releaseTimer.current = null;
+      return;
+    }
+    if (releaseTimer.current) return;
+    releaseTimer.current = setTimeout(() => {
+      releaseTimer.current = null;
+      const loaded = candlesRef.current;
+      if (loaded.length <= RELEASE_ABOVE_BARS) return;
+      const kept = loaded.slice(-KEEP_BARS);
+      setCandles(kept);
+      // Volatility points before the kept candles go with them.
+      setPoints((current) => current.filter((point) => point.t >= kept[0].time * 1000));
+      // Older history exists again once it is asked for.
+      setReachedStart(false);
+    }, RELEASE_AFTER_MS);
+  }, []);
+
+  return { candles, error, intervalMs, loadOlder, loading, loadingOlder, noteVisibleFrom, points, reachedStart, status };
 }
 
 export const LIVE_INTERVALS = Object.keys(INTERVAL_MS) as IntervalKlines[];

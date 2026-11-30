@@ -1265,6 +1265,15 @@ TC: `BOTH:MANUAL_POSITION_PLAN_ONLY`
   right price axis; collapsed, the candles take the full width and the axis
   labels go with it. Each grid position remembers its own setting; until it
   is toggled, a chart narrower than 600px starts collapsed.
+- **Light on the browser.** A live tick updates only the newest candle on the
+  chart; the loaded history is reloaded only when candles are added in bulk
+  (first load, scroll-back, a refresh). Volatility-point markers are worked
+  out over the history when a candle closes; per tick only the newest
+  point's move is recomputed. Scrolled-back history is released: once more
+  than 3,000 candles are loaded and the chart has shown only its newest
+  1,000 for a minute, all but the newest 2,000 (and the volatility points
+  before them) are dropped. Scrolling back again loads them from the server's
+  candle cache.
 - **Live status.** While a chart streams, a pulsing green dot shows beside
   its pickers ("Live" on hover); Connecting… and Reconnecting… keep their
   text.

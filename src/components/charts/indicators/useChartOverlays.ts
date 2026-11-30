@@ -3,13 +3,22 @@
 import { useMemo } from "react";
 
 import type { CandlePoint, OverlayBand, OverlayLine } from "@/components/charts/CurrencyChart/types";
-import chartIndicators from "@/lib/system/utils/ui/chart-indicators";
+import chartIndicators, {
+  type EmaChartConfig,
+  type SupertrendChartConfig,
+  type VwapIndicatorConfig,
+} from "@/lib/system/utils/ui/chart-indicators";
 
 import type { ChartIndicatorsApi } from "./useChartIndicators";
 import { useEmaOverlays } from "./useEmaOverlays";
 import { useSourceCandles, type SourceCandles } from "./useSourceCandles";
 import { useSupertrendOverlays } from "./useSupertrendOverlays";
 import { useVwapOverlays } from "./useVwapOverlays";
+
+/** Stable empty lists while every indicator is hidden, so the overlays do not rebuild each render. */
+const NONE_VWAP: VwapIndicatorConfig[] = [];
+const NONE_SUPERTREND: SupertrendChartConfig[] = [];
+const NONE_EMA: EmaChartConfig[] = [];
 
 /**
  * Every chart indicator overlay for a candle set: VWAP lines + band fills,
@@ -35,9 +44,11 @@ export function useChartOverlays({
   /** Position entry (ms) — the "Entry" VWAP anchor; absent falls back to Session. */
   entryAnchorMs?: number;
 }): { overlayLines: OverlayLine[]; overlayBands: OverlayBand[]; sourceCandles: SourceCandles } {
+  // Everything hidden at once: no lines are drawn and no source candles fetched.
+  const hidden = indicators.config.hidden;
   const source = useSourceCandles({
     requests:
-      candles.length > 0
+      candles.length > 0 && !hidden
         ? chartIndicators.sourceRequests(indicators.config, candles[0].time * 1000)
         : [],
     symbol,
@@ -51,19 +62,19 @@ export function useChartOverlays({
   const vwapOverlay = useVwapOverlays({
     candles,
     sourceCandles: source.candles,
-    instances: indicators.config.vwaps,
+    instances: hidden ? NONE_VWAP : indicators.config.vwaps,
     entryAnchorMs,
     vPointTimes,
   });
   const supertrendLines = useSupertrendOverlays({
     candles,
     sourceCandles: source.candles,
-    instances: indicators.config.supertrends,
+    instances: hidden ? NONE_SUPERTREND : indicators.config.supertrends,
   });
   const emaLines = useEmaOverlays({
     candles,
     sourceCandles: source.candles,
-    instances: indicators.config.emas,
+    instances: hidden ? NONE_EMA : indicators.config.emas,
   });
   const overlayLines = useMemo(
     () => [...vwapOverlay.lines, ...supertrendLines, ...emaLines],

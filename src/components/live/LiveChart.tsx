@@ -121,18 +121,29 @@ export default function LiveChart({
   }, [closedCandles, symbol, vPointSource]);
   const points = vPointSource.mode === "fresh" ? freshPoints : live.points;
   const vPointTimes = useMemo(() => points.map((point) => point.t), [points]);
-  // Markers carry max excursions; the newest point's run to the live mark,
-  // so this follows every tick (a single sweep over the candles).
-  const vPointMarkers = useMemo(
-    () =>
-      vpointExcursions.markers({
-        candles: live.candles,
-        intervalMs: live.intervalMs,
-        moveThresholdPct: vPointSource.mode === "fresh" ? vPointSource.move : engineMovePct,
-        points,
-      }),
-    [engineMovePct, live.candles, live.intervalMs, points, vPointSource],
+  const moveThresholdPct = vPointSource.mode === "fresh" ? vPointSource.move : engineMovePct;
+  // Markers carry max excursions. Every point's are worked out from the
+  // closed candles, so the loaded history is only walked when a candle closes.
+  const settledMarkers = useMemo(
+    () => vpointExcursions.markers({ candles: closedCandles, intervalMs: live.intervalMs, moveThresholdPct, points }),
+    [closedCandles, live.intervalMs, moveThresholdPct, points],
   );
+  // Only the newest point's run to the live mark, so only it follows every
+  // tick — over the candles since it formed, not the whole history.
+  const vPointMarkers = useMemo(() => {
+    if (points.length === 0) return settledMarkers;
+    const newest = points.reduce((latest, point) => (point.t > latest.t ? point : latest));
+    const startSec = Math.floor(newest.t / live.intervalMs) * (live.intervalMs / 1000);
+    let from = live.candles.length;
+    while (from > 0 && live.candles[from - 1].time > startSec) from -= 1;
+    const [liveMarker] = vpointExcursions.markers({
+      candles: live.candles.slice(from),
+      intervalMs: live.intervalMs,
+      moveThresholdPct,
+      points: [newest],
+    });
+    return [...settledMarkers.slice(0, -1), liveMarker];
+  }, [live.candles, live.intervalMs, moveThresholdPct, points, settledMarkers]);
   const overlays = useChartOverlays({
     candles: closedCandles,
     exchange: "binance",
@@ -142,8 +153,8 @@ export default function LiveChart({
     vPointTimes,
   });
   const markers = useMemo(
-    () => (indicators.config.vPoints ? vPointMarkers : []),
-    [indicators.config.vPoints, vPointMarkers],
+    () => (indicators.config.vPoints && !indicators.config.hidden ? vPointMarkers : []),
+    [indicators.config.hidden, indicators.config.vPoints, vPointMarkers],
   );
   const chip = STATUS_CHIP[live.status];
   // PROD:LIVE_DRAWINGS — plans and measurements, on the server while signed in.
@@ -344,6 +355,7 @@ export default function LiveChart({
           markers={markers}
           onChartContextMenu={setMenu}
           onNearLeftEdge={live.loadOlder}
+          onVisibleRangeChange={(range) => live.noteVisibleFrom(range.from)}
           onSelectTradePlan={plans.select}
           onTradePlanAction={(plan, action) => {
             if (positionPlans.act(plan, action)) return;

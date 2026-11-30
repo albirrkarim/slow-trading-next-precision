@@ -86,6 +86,12 @@ export interface ChartIndicatorsConfig {
   plan: boolean;
   /** Show each indicator line's name on the price axis; the lines stay either way. */
   labels: boolean;
+  /**
+   * Every indicator hidden at once (VWAP, Supertrend, EMA, Volatility Points);
+   * each keeps its own visible setting for when they are shown again. Trade
+   * plans and drawings are not affected.
+   */
+  hidden: boolean;
   vPointSource: VPointSourceConfig;
   vwaps: VwapIndicatorConfig[];
   supertrends: SupertrendChartConfig[];
@@ -125,6 +131,7 @@ const DEFAULT_CONFIG: ChartIndicatorsConfig = {
   vPoints: true,
   plan: true,
   labels: true,
+  hidden: false,
   vPointSource: DEFAULT_VPOINT_SOURCE,
   vwaps: [],
   supertrends: [],
@@ -452,6 +459,7 @@ function migrateLegacy(): ChartIndicatorsConfig | undefined {
     vPoints: true,
     plan: true,
     labels: true,
+    hidden: false,
     vPointSource: DEFAULT_VPOINT_SOURCE,
     vwaps: parsed?.e === true && vwap ? [vwap] : [],
     supertrends: [],
@@ -530,6 +538,7 @@ function decode(raw: unknown): ChartIndicatorsConfig {
     vPoints: parsed?.v !== 0,
     plan: parsed?.pl !== 0,
     labels: parsed?.lb !== 0,
+    hidden: parsed?.hd === 1,
     vPointSource: decodeVPointSource(parsed?.p),
     vwaps: Array.isArray(parsed?.w)
       ? parsed.w
@@ -580,6 +589,7 @@ function encode(config: ChartIndicatorsConfig) {
     v: config.vPoints ? 1 : 0,
     ...(config.plan ? {} : { pl: 0 }),
     ...(config.labels ? {} : { lb: 0 }),
+    ...(config.hidden ? { hd: 1 } : {}),
     p: {
       ...(config.vPointSource.mode === "fresh" ? { f: 1 } : {}),
       m: config.vPointSource.move,

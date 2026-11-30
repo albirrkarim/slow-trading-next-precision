@@ -275,7 +275,7 @@ export default function TradeChartBase({
     fetchKlines();
   }, [fetchKlines]);
 
-  const showVPoints = indicators.config.vPoints;
+  const showVPoints = indicators.config.vPoints && !indicators.config.hidden;
   const allMarkers = useMemo(
     () => [
       ...(showVPoints

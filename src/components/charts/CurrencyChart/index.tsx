@@ -35,7 +35,7 @@ import { useTradePlans } from "./useTradePlans";
 /** Right margin in live mode — wide enough for an indicator name badge. */
 const LIVE_RIGHT_MARGIN_PX = 120;
 
-export default function CurrencyChart({ data, markers, activePosition, aimPosition, dashedEntryPriceLine = false, tpPrice, slPrice, betterToCloseAt, entryOrders, height = 400, trajectory, trajectoryAnchor, trajectoryDirection, initialVisibleRange, overlayLines, overlayLabels = true, overlayBands, onNearLeftEdge, followLatest = false, tradePlans, selectedTradePlanId, onTradePlansChange, onSelectTradePlan, placingTradePlan = false, onPlaceTradePlan, onTradePlanAction, onChartContextMenu, priceAxis = true, measuring = false, onMeasuringChange, measures, onMeasuresChange }: ChartProps) {
+export default function CurrencyChart({ data, markers, activePosition, aimPosition, dashedEntryPriceLine = false, tpPrice, slPrice, betterToCloseAt, entryOrders, height = 400, trajectory, trajectoryAnchor, trajectoryDirection, initialVisibleRange, overlayLines, overlayLabels = true, overlayBands, onNearLeftEdge, followLatest = false, tradePlans, selectedTradePlanId, onTradePlansChange, onSelectTradePlan, placingTradePlan = false, onPlaceTradePlan, onTradePlanAction, onChartContextMenu, onVisibleRangeChange, priceAxis = true, measuring = false, onMeasuringChange, measures, onMeasuresChange }: ChartProps) {
     const theme = useTheme();
     const chartTextColor = theme.palette.text.secondary;
     const chartGridColor = theme.palette.divider;
@@ -62,6 +62,16 @@ export default function CurrencyChart({ data, markers, activePosition, aimPositi
         onNearLeftEdgeRef.current = onNearLeftEdge;
     }, [onNearLeftEdge]);
     const previousProjectedTimeRef = useRef<number | null>(null);
+    /**
+     * The candle list last given to the chart in full, and whether a live
+     * tick may update its newest candle in place (it was already in order,
+     * without duplicates or future padding).
+     */
+    const appliedDataRef = useRef<{ data: ChartProps["data"]; inPlace: boolean } | null>(null);
+    const onVisibleRangeChangeRef = useRef(onVisibleRangeChange);
+    useEffect(() => {
+        onVisibleRangeChangeRef.current = onVisibleRangeChange;
+    }, [onVisibleRangeChange]);
 
     useEffect(() => {
         trajectoryAnchorPriceRef.current = trajectoryAnchor?.price;
@@ -140,7 +150,9 @@ export default function CurrencyChart({ data, markers, activePosition, aimPositi
         // Scroll-back: ask the owner for older history once the left edge of
         // the loaded data comes within a few bars of the viewport.
         const handleRangeChange = (range: { from: number; to: number } | null) => {
-            if (range && range.from < 30) onNearLeftEdgeRef.current?.();
+            // How many bars of empty space show left of the data, so the owner can load that much at once.
+            if (range && range.from < 30) onNearLeftEdgeRef.current?.(Math.max(0, Math.ceil(-range.from)));
+            if (range) onVisibleRangeChangeRef.current?.(range);
         };
         chart.timeScale().subscribeVisibleLogicalRangeChange(handleRangeChange);
 
@@ -206,6 +218,41 @@ export default function CurrencyChart({ data, markers, activePosition, aimPositi
     // Update data
     useEffect(() => {
         if (seriesRef.current && volumeSeriesRef.current && data.length > 0) {
+            // A live tick only changes the newest candle, or adds one: those are
+            // updated in place, so the work per tick does not grow with how much
+            // history is loaded. Everything else reloads the series in full.
+            const applied = appliedDataRef.current;
+            const known = applied?.data.length ?? 0;
+            let tickApplied = false;
+            if (
+                applied?.inPlace &&
+                known >= 2 &&
+                (data.length === known || data.length === known + 1) &&
+                data[0] === applied.data[0] &&
+                data[known - 2] === applied.data[known - 2]
+            ) {
+                const projected = getMaxProjectedTime({ markers, trajectory, trajectoryAnchor, betterToCloseAt });
+                const last = data[data.length - 1];
+                if (projected === null || projected <= last.time) {
+                    try {
+                        for (let index = known - 1; index < data.length; index += 1) {
+                            const candle = data[index] as any;
+                            seriesRef.current.update(candle);
+                            volumeSeriesRef.current.update(
+                                typeof candle.volume === "number" && Number.isFinite(candle.volume)
+                                    ? { time: candle.time, value: candle.volume, color: candle.close >= candle.open ? "#26a69a" : "#ef5350" }
+                                    : { time: candle.time },
+                            );
+                        }
+                        appliedDataRef.current = { data, inPlace: true };
+                        previousDataWindowRef.current = { firstTime: data[0].time, lastTime: last.time };
+                        tickApplied = true;
+                    } catch {
+                        // The series refused the update (out of order): reload it in full below.
+                    }
+                }
+            }
+            if (!tickApplied) {
             // Sort and deduplicate data by time
             const uniqueDataMap = new Map();
             data.forEach((item) => uniqueDataMap.set(item.time, item));
@@ -289,6 +336,14 @@ export default function CurrencyChart({ data, markers, activePosition, aimPositi
                 previousDataWindowRef.current = { firstTime, lastTime };
             }
             previousProjectedTimeRef.current = maxProjectedTime;
+            appliedDataRef.current = {
+                data,
+                inPlace:
+                    paddedData.length === sortedData.length &&
+                    sortedData.length === data.length &&
+                    sortedData.every((item, index) => item === data[index]),
+            };
+            }
 
             // Update markers (lightweight-charts v5 uses a markers primitive)
             if (markersPrimitiveRef.current?.setMarkers) {

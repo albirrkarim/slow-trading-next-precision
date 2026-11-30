@@ -10,6 +10,7 @@ import { DEFAULT_EXCHANGE } from "@/lib/exchange/constants";
 import type { IntervalKlines } from "@/lib/exchange/types";
 import { runtimeStorage } from "@/lib/system/storage";
 import type { Kline, VolatilityPoint } from "@/lib/system/types";
+import klineCache from "@/lib/system/utils/kline-cache";
 import klineUtils from "@/lib/system/utils/klines";
 import vpoints from "@/lib/system/utils/vpoints";
 import moment from "moment-timezone";
@@ -146,8 +147,7 @@ export async function getKlines(req: NextApiRequest, res: NextApiResponse) {
 
   const TRADE_PAIR = `${symbolParam}_USDT`;
 
-  const klines = await klineUtils.downloadRange({
-    closedOnly: hasTimeWindow,
+  const candleRange = {
     endTime: fetchEnd,
     exchangeType: exchange,
     interval: pickStringParam(interval) as IntervalKlines,
@@ -156,7 +156,12 @@ export async function getKlines(req: NextApiRequest, res: NextApiResponse) {
     symbol: TRADE_PAIR,
     tradingMode:
       marketType === "FUTURES" ? TradingMode.FUTURES : TradingMode.SPOT,
-  });
+  };
+  // PROD:KLINE_CACHE — an explicit window asks for closed candles only, which
+  // never change: they come from memory, and only unseen ones are downloaded.
+  const klines = hasTimeWindow
+    ? await klineCache.closedRange(candleRange)
+    : await klineUtils.downloadRange({ ...candleRange, closedOnly: false });
 
   const data: GetKlinesReturn = {
     startKlines: moment.utc(klines[0]?.[0]).format("YYYY-MM-DD HH:mm:ss"),

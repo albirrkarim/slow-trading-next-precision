@@ -7,6 +7,7 @@ import { endpoints } from "@/components/endpoints";
 import type { PendingEntry } from "@/lib/system/trading/pending-entry";
 
 import type { ManualPositionDraft } from "./useManualPosition";
+import { pollWhileVisible } from "../poll-while-visible";
 
 /** The entry form's draft plus what makes it a pending entry. */
 export interface PendingEntryDraft extends ManualPositionDraft {
@@ -57,10 +58,11 @@ export function usePendingEntries(): PendingEntriesApi {
         if (active && next) setEntries(next);
       });
     void load();
-    const timer = window.setInterval(() => void load(), REFRESH_MS);
+    // A hidden tab does not poll; it catches up when shown again.
+    const stop = pollWhileVisible(() => void load(), REFRESH_MS);
     return () => {
       active = false;
-      window.clearInterval(timer);
+      stop();
     };
   }, []);
 
