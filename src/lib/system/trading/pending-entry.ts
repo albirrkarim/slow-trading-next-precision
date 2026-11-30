@@ -10,7 +10,7 @@ import type { RuntimeAccountTradingConfig, RuntimeMode } from "../runtime";
 import type { ManualPositionRequest } from "./manual-position";
 import planExit from "./plan-exit";
 import reserve from "./reserve";
-import type { PositionDirection } from "./types";
+import type { PlanCoinRule, PositionDirection } from "./types";
 
 // PROD:PENDING_ENTRY
 
@@ -50,6 +50,8 @@ export interface PendingEntry {
   vp?: boolean;
   /** The opened position's TP retrace line, percent of price from its fill price. */
   tpRetracePct?: number;
+  /** The opened position's coin rules; "new" counts from the moment it opens. */
+  coins?: PlanCoinRule[];
   trading: RuntimeAccountTradingConfig;
   notes?: string;
   status: PendingEntryStatus;
@@ -82,8 +84,12 @@ function band(entry: Pick<PendingEntry, "adversePct" | "dir" | "entry" | "favorP
   return { high: entry.entry * (1 + up / 100), low: entry.entry * (1 - down / 100) };
 }
 
-/** Why an arm request is unusable, or undefined when it can be armed. */
-function invalidReason(input: PendingEntryInput, now: number): string | undefined {
+/**
+ * Why an arm request is unusable, or undefined when it can be armed.
+ * `tracked` is the engine's coin list: given, a coin rule on another coin is
+ * refused now instead of when the entry triggers.
+ */
+function invalidReason(input: PendingEntryInput, now: number, tracked?: string[]): string | undefined {
   if (!input.symbol) return "Symbol is required.";
   if (input.dir !== "LONG" && input.dir !== "SHORT") return "Direction must be LONG or SHORT.";
   if (!(input.entry > 0)) return "The entry price must be positive.";
@@ -110,6 +116,8 @@ function invalidReason(input: PendingEntryInput, now: number): string | undefine
     return `Stop loss ${input.sl} must be ${up ? "below" : "above"} the trigger area (${range.low.toPrecision(6)}–${range.high.toPrecision(6)}).`;
   }
   if (input.exp !== undefined && input.exp <= input.from) return "The position timeout must be after the window starts.";
+  const untracked = tracked && (input.coins ?? []).find((rule) => !tracked.includes(rule.s));
+  if (untracked) return `${untracked.s} is not tracked by the engine: add it to the coin list in Settings → Management first.`;
   // 0 means no automatic line.
   if (input.tpRetracePct) {
     if (!(input.tpRetracePct > 0 && input.tpRetracePct < 100)) return "The TP retrace line percent must be above 0 and below 100.";
@@ -126,6 +134,7 @@ function invalidReason(input: PendingEntryInput, now: number): string | undefine
 /** A new waiting entry from a validated request. */
 function create(input: PendingEntryInput, mode: RuntimeMode, now: number): PendingEntry {
   const positive = (value: number | undefined) => finite(value) !== undefined && (value as number) > 0;
+  const coins = planExit.coins.normalize(input.coins);
   return {
     account: input.account,
     adversePct: input.adversePct,
@@ -147,6 +156,7 @@ function create(input: PendingEntryInput, mode: RuntimeMode, now: number): Pendi
     ...(positive(input.exp) ? { exp: input.exp } : {}),
     ...(input.vp ? { vp: true } : {}),
     ...(positive(input.tpRetracePct) ? { tpRetracePct: input.tpRetracePct } : {}),
+    ...(coins ? { coins } : {}),
     ...(input.notes ? { notes: input.notes } : {}),
   };
 }
@@ -196,7 +206,7 @@ function toRequest(entry: PendingEntry): ManualPositionRequest {
     leverage: entry.leverage,
     marginUsdt: entry.marginUsdt,
     notes,
-    plan: { exp: entry.exp, sl: entry.sl, tp: entry.tp, tpRetracePct: entry.tpRetracePct },
+    plan: { coins: entry.coins, exp: entry.exp, sl: entry.sl, tp: entry.tp, tpRetracePct: entry.tpRetracePct },
     symbol: entry.symbol,
     trading: entry.trading,
   };

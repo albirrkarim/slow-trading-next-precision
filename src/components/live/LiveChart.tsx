@@ -15,6 +15,7 @@ import { useChartOverlays } from "@/components/charts/indicators/useChartOverlay
 import { useElementSize } from "@/components/charts/useElementHeight";
 import type { IntervalKlines } from "@/lib/exchange";
 import pendingEntry from "@/lib/system/trading/pending-entry";
+import planCoinDrafts from "@/lib/system/utils/ui/plan-coin-drafts";
 import type { Kline } from "@/lib/system/types/market";
 import { CONE_COLORS } from "@/lib/system/utils/ui/chart-indicators";
 import manualTrade from "@/lib/system/utils/ui/manual-trade";
@@ -475,6 +476,7 @@ export default function LiveChart({
           onClose={positionPlans.cancel}
           onSave={(edit) => void positionPlans.saveEdit(edit)}
           position={positionPlans.active.position}
+          trackedCoins={dashboard.state ? planCoinDrafts.tracked(dashboard.state) : []}
           spendableUsdt={
             dashboard.state?.accountSummaries.find((summary) => summary.slug === activeAccount.slug)?.balances
               .spendableQuoteAsset ?? 0

@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 import DialogBlur from "@/components/ui/DialogBlur";
 import type { RuntimeAccountTradingConfig } from "@/lib/system/runtime";
 import manualPosition from "@/lib/system/trading/manual-position";
+import planExit from "@/lib/system/trading/plan-exit";
 import type { RuntimeHistoryPosition } from "@/lib/system/trading/types";
 import tradePlan from "@/lib/system/utils/ui/trade-plan";
 
@@ -145,6 +146,11 @@ export default function PositionDetailsDialog({
                 : `${time(plan.exp)} (${plan.exp > now ? `${tradePlan.formatSpan(plan.exp - now)} left` : "due"})`}
             </Fact>
             <Fact label="Next volatility point">{plan?.vp === undefined ? "does not close it" : "closes it"}</Fact>
+            {plan?.coins?.map((rule) => (
+              <Fact key={planExit.coins.key(rule)} label="Closes when">
+                {planExit.coins.describe(rule)}
+              </Fact>
+            ))}
           </Box>
         </Section>
         <Divider />

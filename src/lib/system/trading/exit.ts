@@ -11,7 +11,7 @@ import type {
 import { systemLog } from "../logging";
 import format from "../utils/format";
 import manualPosition from "./manual-position";
-import planExit from "./plan-exit";
+import planExit, { type CoinPoints } from "./plan-exit";
 import pnl from "./pnl";
 import type {
   LevelBasedPctDriftStopLossCondition,
@@ -630,6 +630,8 @@ function evaluateExit(params: {
   price: number;
   timeMs: number;
   volatilityPoints: VolatilityPoint[];
+  /** The engine's points per tracked coin, for the plan's coin rules. */
+  coinPoints?: CoinPoints;
   config: ExitEvaluationConfig;
   roundTripFeeRatio: number;
   volatilityThresholdPct?: number;
@@ -640,6 +642,7 @@ function evaluateExit(params: {
     price,
     timeMs,
     volatilityPoints,
+    coinPoints,
     config,
     roundTripFeeRatio,
     volatilityThresholdPct = VOLATILITY_THRESHOLD,
@@ -713,6 +716,7 @@ function evaluateExit(params: {
   // the same pass.
   // BOTH:STRATEGY_PLAN_EXIT
   const planHit = planExit.evaluate({
+    coinPoints,
     direction: position.direction,
     latestVPointT: volatilityPoints.at(-1)?.t,
     plan: position.strategy.plan,
@@ -726,10 +730,11 @@ function evaluateExit(params: {
         ? (avgEntry - price) / avgEntry
         : (price - avgEntry) / avgEntry;
     const netGain = grossGain - roundTripFeeRatio;
-    // A volatility-point or TP-retrace exit is neither target nor stop: its result decides.
+    // A volatility-point, TP-retrace or coin-rule exit is neither target nor stop: its result decides.
     const category =
       planHit.reason === "PLAN_TP" ||
-      ((planHit.reason === "PLAN_VPOINT" || planHit.reason === "PLAN_TP_RETRACE") && netGain >= 0)
+      ((planHit.reason === "PLAN_VPOINT" || planHit.reason === "PLAN_TP_RETRACE" || planHit.reason === "PLAN_COIN") &&
+        netGain >= 0)
         ? TRADE_MESSAGE.sell.TP
         : TRADE_MESSAGE.sell.SL;
     const target =
@@ -739,7 +744,9 @@ function evaluateExit(params: {
           ? `next volatility point ${timeMsToReadable(planHit.level)}`
           : planHit.reason === "PLAN_TP_RETRACE"
             ? `TP retrace ${planHit.level}`
-            : `${planHit.reason === "PLAN_TP" ? "TP" : "SL"} ${planHit.level}`;
+            : planHit.reason === "PLAN_COIN"
+              ? `coin rule: ${planHit.note}`
+              : `${planHit.reason === "PLAN_TP" ? "TP" : "SL"} ${planHit.level}`;
     const reason = `[SELL] ${readableTime} ${category} BOTH:STRATEGY_PLAN_EXIT plan ${target} reached at mark ${price} | Net PnL ${(
       netGain * 100
     ).toFixed(2)}%`;
@@ -1281,6 +1288,8 @@ async function findDecision(
     price: mark.price,
     timeMs: context.state.currentTime,
     volatilityPoints,
+    // BOTH:PLAN_COIN_EXIT — coin rules read the engine's own points of any tracked coin.
+    coinPoints: (coin) => context.state.vPointsMap[coin],
     config,
     roundTripFeeRatio,
     volatilityThresholdPct: resolveVolatilityThreshold(

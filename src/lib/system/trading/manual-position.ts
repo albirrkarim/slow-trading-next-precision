@@ -49,8 +49,9 @@ export interface ManualPositionRequest {
   marginUsdt: number;
   leverage: number;
   /**
-   * TP price, SL price and timeout drawn on the chart, and `tpRetracePct`
-   * for a retrace line that many percent from the fill price; each optional.
+   * TP price, SL price and timeout drawn on the chart, `tpRetracePct` for a
+   * retrace line that many percent from the fill price, and `coins` rules
+   * that close on a tracked coin's volatility points; each optional.
    */
   plan?: PositionPlan;
   /** Close on the next volatility point the coin prints, top or bottom. */
@@ -223,6 +224,7 @@ function invalidReason(
     return `No price available for ${symbol} yet.`;
   }
   return planExit.invalidReason({
+    coinPoints: (coin) => context.state.vPointsMap[coin],
     direction: request.direction,
     now: context.state.currentTime,
     plan: request.plan,
@@ -271,6 +273,8 @@ function decide(
     message,
     plan: planExit.normalize({
       ...request.plan,
+      // BOTH:PLAN_COIN_EXIT — "new" on another coin also counts from now.
+      coins: planExit.coins.stamp({ points: (coin) => context.state.vPointsMap[coin], rules: request.plan?.coins }),
       // BOTH:STRATEGY_PLAN_EXIT — "next" means newer than what exists now. A
       // pivot is stamped with its extreme's time, so the marker is the latest
       // existing pivot, not the entry time; 1 when the coin has no point yet.

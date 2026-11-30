@@ -123,6 +123,19 @@ describe("manual position from /live", () => {
     expect(closed?.tradeDecision.position?.closed?.reason).toBe("PLAN_VPOINT");
   });
 
+  it("stamps a coin rule from that coin's latest point and refuses a coin the engine does not track", () => {
+    // BOTH:PLAN_COIN_EXIT
+    const top = { id: "T_real", l: "T", lvl: 2, p: 101, pct: 6, t: NOW - 3_600_000 };
+    const context = makeContext({ vPoints: [top] });
+    const coins = [{ k: "vnew" as const, s: "SOL", side: "B" as const }, { k: "vmove" as const, s: "SOL", up: 3 }];
+    expect(decide(context, { plan: { coins } }).plan).toEqual({
+      coins: [{ after: top.t, k: "vnew", s: "SOL", side: "B" }, { k: "vmove", s: "SOL", up: 3 }],
+    });
+    expect(manualPosition.decide(context, request({ plan: { coins: [{ k: "vnew", s: "DOGE" }] } }))).toMatch(
+      /DOGE is not tracked by the engine/,
+    );
+  });
+
   it("starts with averaging and every exit rule at its off value, so only the plan closes it", async () => {
     // BOTH:MANUAL_POSITION_PLAN_ONLY
     const account = {

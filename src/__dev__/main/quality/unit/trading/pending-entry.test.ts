@@ -100,6 +100,12 @@ describe("pending entry", () => {
     });
     expect(pendingEntry.toRequest(armed({ tpRetracePct: 1 })).plan).toEqual({ exp: undefined, sl: 71, tp: 68, tpRetracePct: 1 });
     expect(armed()).not.toHaveProperty("tpRetracePct");
+    // BOTH:PLAN_COIN_EXIT — coin rules ride along; the engine stamps them when the entry opens.
+    const coins = [{ k: "vnew" as const, s: "BTC", side: "B" as const }];
+    expect(pendingEntry.toRequest(armed({ coins })).plan?.coins).toEqual(coins);
+    expect(armed()).not.toHaveProperty("coins");
+    expect(pendingEntry.invalidReason(input({ coins }), NOW, ["BTC", "SOL"])).toBeUndefined();
+    expect(pendingEntry.invalidReason(input({ coins }), NOW, ["SOL"])).toMatch(/BTC is not tracked by the engine/);
     // An entry without TP/SL stores none.
     expect(armed({ sl: undefined, tp: undefined })).not.toHaveProperty("tp");
 

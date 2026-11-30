@@ -21,7 +21,8 @@ const NEW_TIMEOUT_MS = 4 * HOUR_MS;
  * is given: the whole plan (a level left out is removed), the rules, or both.
  */
 export interface PositionEdit {
-  plan?: Pick<PositionPlan, "tp" | "sl" | "exp" | "tpRetracePrice">;
+  /** `coins` given (even empty) replaces the coin rules; left out keeps them. */
+  plan?: Pick<PositionPlan, "tp" | "sl" | "exp" | "tpRetracePrice" | "coins">;
   rules?: { trading: RuntimeAccountTradingConfig; exitOnNextVPoint: boolean };
 }
 
@@ -92,6 +93,7 @@ function describe(position: RuntimeHistoryPosition, accountName: string, decimal
     plan?.exp !== undefined && (plan.exp > now ? `⏱ ${tradePlan.formatSpan(plan.exp - now)} left` : "timeout due"),
     plan?.vp !== undefined && "closes on the next volatility point",
     plan?.tpRetracePrice !== undefined && `TP retrace ${plan.tpRetracePrice.toFixed(decimals)}${plan.tpRetraceArmedAt ? " armed" : ""}`,
+    plan?.coins?.length && `watches ${[...new Set(plan.coins.map((rule) => rule.s))].join(", ")}`,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -285,6 +287,7 @@ export function usePositionPlans({
             sl: plan.sl ?? null,
             tp: plan.tp ?? null,
             tpRetracePrice: plan.tpRetracePrice ?? null,
+            ...(plan.coins ? { coins: plan.coins } : {}),
           },
         });
       }

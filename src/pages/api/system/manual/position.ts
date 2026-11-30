@@ -7,6 +7,7 @@ import { runtimeLogs, runtimeStorage } from "@/lib/system/storage";
 import manualPosition, {
   type ManualPositionRequest,
 } from "@/lib/system/trading/manual-position";
+import planExit from "@/lib/system/trading/plan-exit";
 import type { PositionPlan } from "@/lib/system/trading/types";
 
 /** A finite number from untrusted input, else undefined. */
@@ -15,11 +16,12 @@ function finite(value: unknown): number | undefined {
   return typeof parsed === "number" && Number.isFinite(parsed) ? parsed : undefined;
 }
 
-/** TP price, SL price, timeout and retrace-line percent from the request; unusable levels are dropped. */
+/** TP price, SL price, timeout, retrace-line percent and coin rules from the request; unusable levels are dropped. */
 function readPlan(raw: unknown): PositionPlan | undefined {
   if (!raw || typeof raw !== "object") return undefined;
   const input = raw as Record<string, unknown>;
   return {
+    coins: planExit.coins.normalize(input.coins),
     exp: finite(input.exp),
     sl: finite(input.sl),
     tp: finite(input.tp),

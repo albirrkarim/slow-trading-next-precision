@@ -3,6 +3,7 @@ import type { NextApiRequest, NextApiResponse } from "next";
 import production from "@/lib/production";
 import { systemLog } from "@/lib/system/logging";
 import { runtimeLogs } from "@/lib/system/storage";
+import planExit from "@/lib/system/trading/plan-exit";
 
 /** A finite positive number from untrusted input, else undefined (the level is removed). */
 function level(value: unknown): number | undefined {
@@ -13,7 +14,8 @@ function level(value: unknown): number | undefined {
 /**
  * PROD:MANUAL_POSITION_PLAN_EDIT — replaces the take profit, stop loss,
  * TP retrace line and timeout of one open position's plan. A level left out
- * or null is removed.
+ * or null is removed. `coins` replaces the coin rules when it is a list and
+ * leaves them alone when left out.
  */
 export default async function handler(
   req: NextApiRequest,
@@ -37,7 +39,14 @@ export default async function handler(
     const result = await production.manual.position.setPlan({
       accountSlug,
       direction: rawDirection === "LONG" || rawDirection === "SHORT" ? rawDirection : undefined,
-      plan: { exp: level(plan.exp), sl: level(plan.sl), tp: level(plan.tp), tpRetracePrice: level(plan.tpRetracePrice) },
+      plan: {
+        // Left out keeps the position's coin rules; a list (even empty) replaces them.
+        coins: Array.isArray(plan.coins) ? (planExit.coins.normalize(plan.coins) ?? []) : undefined,
+        exp: level(plan.exp),
+        sl: level(plan.sl),
+        tp: level(plan.tp),
+        tpRetracePrice: level(plan.tpRetracePrice),
+      },
       symbol,
     });
     if (result.error) {

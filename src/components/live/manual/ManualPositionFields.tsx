@@ -6,6 +6,7 @@ import SettingsInfoField from "@/components/settings/Components/SettingsInfoFiel
 import type { RuntimeDashboardState } from "@/lib/system/dashboard";
 import leverageLimit, { type LeverageTier } from "@/lib/system/trading/leverage-limit";
 import type { PositionDirection } from "@/lib/system/trading/types";
+import planCoinDrafts from "@/lib/system/utils/ui/plan-coin-drafts";
 
 import { AlertHelp, AlertTitle } from "../alerts/AlertHelp";
 import ManualPlanFields, { type ManualPlanForm } from "./ManualPlanFields";
@@ -89,7 +90,10 @@ export default function ManualPositionFields({
   onChange,
   symbol,
   leverage,
+  movePct,
 }: {
+  /** Engine's vPoint move threshold. */
+  movePct: number;
   form: ManualPositionForm;
   state: RuntimeDashboardState;
   onChange: (patch: Partial<ManualPositionForm>) => void;
@@ -158,7 +162,7 @@ export default function ManualPositionFields({
         </Box>
       </Box>
 
-      <ManualPlanFields form={form} mode="entry" onChange={onChange} />
+      <ManualPlanFields form={form} mode="entry" movePct={movePct} onChange={onChange} trackedCoins={planCoinDrafts.tracked(state)} />
 
       <TextField {...text("notes")} label="Note (optional)" multiline placeholder="Why this trade?" />
     </Box>

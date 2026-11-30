@@ -5,7 +5,10 @@ import { Box } from "@mui/material";
 import SettingsCheckbox from "@/components/settings/Components/SettingsCheckbox";
 import SettingsInfoField from "@/components/settings/Components/SettingsInfoField";
 
+import type { PlanCoinDraft } from "@/lib/system/utils/ui/plan-coin-drafts";
+
 import { AlertTitle } from "../alerts/AlertHelp";
+import ManualPlanCoins from "./ManualPlanCoins";
 
 /** The Plan section's raw inputs; numbers stay text until they are sent. */
 export interface ManualPlanForm {
@@ -20,6 +23,8 @@ export interface ManualPlanForm {
   timeoutHours: string;
   /** Close on the next volatility point the coin prints, top or bottom. */
   exitOnNextVPoint: boolean;
+  /** "Close on a coin" rows. */
+  coins: PlanCoinDraft[];
 }
 
 const NUMBER_PROPS = { htmlInput: { inputMode: "decimal" as const } };
@@ -53,21 +58,28 @@ const TEXT = {
 
 /**
  * The Plan section shared by the entry form and the edit form of an open
- * position: take profit, TP retrace line, stop loss, timeout and the
- * next-volatility-point exit, each explained behind its "?".
+ * position: take profit, TP retrace line, stop loss, timeout, the
+ * next-volatility-point exit and the "close on a coin" rows, each explained
+ * behind its "?".
  */
 export default function ManualPlanFields({
   form,
   mode,
+  trackedCoins,
+  movePct,
   onChange,
 }: {
+  /** Coins the engine tracks, for the "Close on a coin" rows. */
+  trackedCoins: string[];
+  /** Engine's vPoint move threshold. */
+  movePct: number;
   form: ManualPlanForm;
   /** `entry` opens a position (retrace line as a percent); `edit` changes an open one (as a price). */
   mode: keyof typeof TEXT;
   onChange: (patch: Partial<ManualPlanForm>) => void;
 }) {
   const text = TEXT[mode];
-  const field = (key: Exclude<keyof ManualPlanForm, "exitOnNextVPoint">) => ({
+  const field = (key: "tp" | "sl" | "retrace" | "timeoutHours") => ({
     fullWidth: true,
     onChange: (event: { target: { value: string } }) => onChange({ [key]: event.target.value }),
     size: "small" as const,
@@ -93,6 +105,7 @@ export default function ManualPlanFields({
         label="Close on the next volatility point"
         onChange={(exitOnNextVPoint) => onChange({ exitOnNextVPoint })}
       />
+      <ManualPlanCoins coins={trackedCoins} movePct={movePct} onChange={(coins) => onChange({ coins })} rows={form.coins} />
     </Box>
   );
 }

@@ -10,6 +10,7 @@ import planExit from "@/lib/system/trading/plan-exit";
 import positionRules from "@/lib/system/trading/position-rules";
 import type { RuntimeHistoryPosition } from "@/lib/system/trading/types";
 import manualTrade from "@/lib/system/utils/ui/manual-trade";
+import planCoinDrafts from "@/lib/system/utils/ui/plan-coin-drafts";
 
 import { AlertTitle } from "../alerts/AlertHelp";
 import ManualModeChip from "./ManualModeChip";
@@ -84,12 +85,15 @@ export default function PositionEditDialog({
   movePct,
   decimals,
   mark,
+  trackedCoins,
   isLive,
   busy,
   error,
   onSave,
   onClose,
 }: {
+  /** Coins the engine tracks, for the "Close on a coin" rows. */
+  trackedCoins: string[];
   position: RuntimeHistoryPosition;
   accountName: string;
   /** The account's Trading settings: what a position without its own config runs under. */
@@ -111,6 +115,7 @@ export default function PositionEditDialog({
   const saved = position.strategy.plan;
   const [openedAt] = useState(() => Date.now());
   const [first] = useState<ManualPlanForm>(() => ({
+    coins: planCoinDrafts.fromRules(saved?.coins),
     exitOnNextVPoint: saved?.vp !== undefined,
     retrace: saved?.tpRetracePrice?.toFixed(decimals) ?? "",
     sl: saved?.sl?.toFixed(decimals) ?? "",
@@ -126,13 +131,16 @@ export default function PositionEditDialog({
   const kept = (key: "tp" | "sl" | "retrace", original: number | undefined) =>
     form[key] === first[key] ? original : positive(form[key]);
   const hours = positive(form.timeoutHours);
+  const coinRules = planCoinDrafts.toRules(form.coins);
   const plan = {
+    coins: coinRules,
     exp: form.timeoutHours === first.timeoutHours ? saved?.exp : hours && openedAt + hours * HOUR_MS,
     sl: kept("sl", saved?.sl),
     tp: kept("tp", saved?.tp),
     tpRetracePrice: kept("retrace", saved?.tpRetracePrice),
   };
   const planChanged =
+    !planCoinDrafts.same(coinRules, saved?.coins) ||
     plan.exp !== saved?.exp || plan.sl !== saved?.sl || plan.tp !== saved?.tp || plan.tpRetracePrice !== saved?.tpRetracePrice;
   const rulesChanged =
     form.exitOnNextVPoint !== first.exitOnNextVPoint || JSON.stringify(trading) !== JSON.stringify(firstTrading);
@@ -149,6 +157,8 @@ export default function PositionEditDialog({
       ? planExit.invalidReason({ direction: position.direction, now: openedAt, plan, price: mark })
       : undefined;
   const refused = invalidPlan ?? ("error" in change ? change.error : undefined);
+  // The rows say what is missing themselves.
+  const coinsIncomplete = form.coins.some(planCoinDrafts.incomplete);
 
   const { averageEntryPrice, leverage, marginUsdt, notionalUsdt } = position.exposure;
   const entry = averageEntryPrice || position.opened.price;
@@ -203,7 +213,13 @@ export default function PositionEditDialog({
                 </Box>
               </Typography>
             </Box>
-            <ManualPlanFields form={form} mode="edit" onChange={(patch) => setForm((current) => ({ ...current, ...patch }))} />
+            <ManualPlanFields
+              form={form}
+              mode="edit"
+              movePct={movePct}
+              onChange={(patch) => setForm((current) => ({ ...current, ...patch }))}
+              trackedCoins={trackedCoins}
+            />
             <ManualRulesEditor
               info={
                 own
@@ -239,6 +255,20 @@ export default function PositionEditDialog({
                 </Box>
               )}
             </PreviewSection>
+            {(coinRules.length > 0 || form.exitOnNextVPoint) && (
+              <PreviewSection title="Volatility point exits">
+                {form.exitOnNextVPoint && (
+                  <Typography variant="body2">
+                    {position.symbol} prints its next volatility point
+                  </Typography>
+                )}
+                {coinRules.map((rule) => (
+                  <Typography key={planExit.coins.key(rule)} variant="body2">
+                    {planExit.coins.describe(rule)}
+                  </Typography>
+                ))}
+              </PreviewSection>
+            )}
             {!("error" in change) && <AveragingPreview change={change} spendableUsdt={spendableUsdt} />}
             {!own && rulesChanged && (
               <Alert severity="warning">
@@ -258,7 +288,7 @@ export default function PositionEditDialog({
             Cancel
           </Button>
           <Button
-            disabled={busy || Boolean(refused) || (!planChanged && !rulesChanged)}
+            disabled={busy || Boolean(refused) || coinsIncomplete || (!planChanged && !rulesChanged)}
             onClick={save}
             startIcon={busy ? <CircularProgress size={16} /> : undefined}
             variant="contained"

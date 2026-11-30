@@ -1023,6 +1023,7 @@ plan?: {
   vp?: number;  // close on a volatility point newer than this pivot time, ms
   tpRetracePrice?: number;   // take-profit retrace line, price
   tpRetraceArmedAt?: number; // when the mark was first past that line on the profit side, ms
+  coins?: PlanCoinRule[];    // close on a tracked coin's volatility points
 }
 ```
 
@@ -1042,6 +1043,7 @@ order:
   `>= tpRetracePrice` → `closed.reason = "PLAN_TP_RETRACE"`
 - `vp`: the coin's latest volatility point has a pivot time `> vp` →
   `closed.reason = "PLAN_VPOINT"`
+- `coins`: the first coin rule that holds → `closed.reason = "PLAN_COIN"`
 - `exp`: current time `>= exp` → `closed.reason = "PLAN_TIMEOUT"`
 
 `vp` is the "close on the next volatility point" exit. It fires for a top or
@@ -1096,6 +1098,47 @@ the percent is out of range, or when the line would sit at or beyond the take
 profit, where it could never work.
 
 TC: `BOTH:PLAN_TP_RETRACE_PCT`
+
+**Coin rules.** `coins` is a list of up to 8 rules that close the position on
+the volatility points of a coin the engine tracks: another coin (a SOL
+position that closes on BTC) or the position's own. The engine reads its own
+points for that coin (`state.vPointsMap`), so the rules work the same in
+backtest, sandbox and live and cost no extra market data. The first rule
+that holds closes the whole position; there is no "all of them" mode.
+
+```ts
+type PlanCoinRule =
+  | { s: string; k: "vmove"; up?: number; down?: number }
+  | { s: string; k: "vnew"; side?: "T" | "B"; min?: number; after?: number };
+```
+
+- `s`: the coin's base symbol, for example `BTC`.
+- `vmove`: the coin's **latest** volatility point has moved since it formed:
+  its largest rise (`maxUpPct`) is at least `up` percent, **or** its largest
+  drop (`maxDownPct`) at least `down` percent. One of the two must be given;
+  either one holds the rule. When the coin prints a new point the moves start
+  again from zero, so a value near the engine's move threshold is rarely
+  reached.
+- `vnew`: the coin printed a point with a pivot time `> after`, optionally
+  only a top (`T`) or a bottom (`B`), and only at absolute level `min` or
+  beyond. Every point newer than `after` is looked at, not only the latest,
+  so a matching point still counts when another followed it.
+- `after` is set by the engine, never by the request: the pivot time of the
+  coin's latest point when the rule is saved (`1` when it has none), for the
+  same reason as `vp`. A rule that is saved again unchanged keeps its marker;
+  a changed rule starts from the latest point at that moment.
+
+A manual request (entry, armed entry, plan edit) is refused when a rule names
+a coin the engine does not track, or when a `vmove` rule already holds and
+would close the position on the next pass. The tracked coins are the
+configured list, BTC, every coin with an open position, and every coin an
+open position's coin rule names: such a coin stays in the market sync until
+the position closes, even after it leaves the configured list. The close
+message names what held, for example "coin rule: BTC rose 2.40% from its
+latest volatility point (limit 2%)"; like the next-volatility-point exit it
+counts as a take profit or a stop by its result.
+
+TC: `BOTH:PLAN_COIN_EXIT`
 
 ## B.5 Manual positions from /live
 
@@ -1244,6 +1287,11 @@ TC: `BOTH:MANUAL_POSITION_PLAN_ONLY`
   line is created with the position, that many percent of price from the
   fill price on the profit side (B.4.10, `tpRetracePct`). Blank or 0 creates
   none; a line can still be added by hand on the open position (B.5.7).
+- The Plan section has **Close on a coin**: rows of coin rules (B.4.10,
+  `coins`). Each row picks a tracked coin and either "Latest point moved"
+  (rise ≥ %, drop ≥ %) or "New point" (side, level ≥). A "moved" row without
+  a rise or a drop blocks the Open and Arm buttons. An armed entry keeps its
+  rows; they count from the moment it opens.
 - The form's inputs are grouped under Entry, Account and size, and Plan; each
   explanation is behind a "?" beside its field or heading.
 - The form shows, before entry: position size, fees, the result at TP, at the
@@ -1416,7 +1464,8 @@ the usual taker fee. A plain drawing has no size and shows none.
 
 The label on the entry line shows the side, average entry, account, margin ×
 leverage, PnL as of the engine's last monitoring pass, the time left to the
-timeout, and whether it closes on the next volatility point. A label is kept
+timeout, whether it closes on the next volatility point, and the coins its
+coin rules watch. A label is kept
 inside the visible chart while any part of its box is in view. Four buttons
 follow the label:
 
@@ -1466,9 +1515,12 @@ position runs under after saving (the result at TP, at the TP retrace line
 and at SL from the average entry, the exit rules switched on, the waiting
 averaging steps and the reserve change). Only what changed is sent:
 
-- **Plan.** A changed take profit, TP retrace line (here a price), stop loss
-  or timeout (hours from now) is saved with `POST /api/system/manual/plan`
-  (B.5.7), whole: a cleared field removes its level, and a field left as it
+- **Plan.** A changed take profit, TP retrace line (here a price), stop loss,
+  timeout (hours from now) or coin rule (B.4.10) is saved with
+  `POST /api/system/manual/plan` (B.5.7), whole. The request's `coins` list
+  replaces the position's coin rules (an empty list removes them); a request
+  without it, such as a drag on the chart, leaves them as they are. For the
+  levels: a cleared field removes its level, and a field left as it
   was keeps the saved value exactly, so an unmoved retrace line stays armed.
   A level that would close the position at the current price is shown as the
   reason and Save is disabled.

@@ -188,6 +188,14 @@ describe("position drawings on /live", () => {
       [endpoints.system.manual.rules, { ...target, exitOnNextVPoint: false, trading }],
     ]);
 
+    // Coin rules are sent only when the edit gives a list; an empty one removes them.
+    act(() => void hook.result.current.act(hook.result.current.plans[0], "edit"));
+    post.mockClear();
+    await act(() => hook.result.current.saveEdit({ plan: { coins: [], tp: 68 } }));
+    expect(post.mock.calls).toEqual([
+      [endpoints.system.manual.plan, { ...target, plan: { coins: [], exp: null, sl: null, tp: 68, tpRetracePrice: null } }],
+    ]);
+
     // A refused plan keeps the form open with the reason, and the rules are not sent.
     act(() => void hook.result.current.act(hook.result.current.plans[0], "edit"));
     post.mockReset();

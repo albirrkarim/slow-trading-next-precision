@@ -311,6 +311,9 @@ function getSymbols(
   for (const position of positions ?? []) {
     if (!position.closed) {
       out.add(autoRemove.symbol.normalize(position.symbol));
+      // BOTH:PLAN_COIN_EXIT — a coin an open position's plan reads stays
+      // tracked even after it leaves the configured list.
+      for (const rule of position.strategy?.plan?.coins ?? []) out.add(rule.s.toUpperCase());
     }
   }
   out.add("BTC");

@@ -198,6 +198,25 @@ export interface PositionStrategyState<TFeature = unknown> {
 }
 
 /**
+ * One "close on a coin's volatility point" rule of a plan. `s` is the base
+ * symbol of a coin the engine tracks; it may be another coin than the
+ * position's.
+ */
+export type PlanCoinRule =
+  /**
+   * The coin's latest volatility point has moved: its largest rise since it
+   * formed is at least `up` percent, or its largest drop at least `down`
+   * percent. Either one holds the rule; at least one is given.
+   */
+  | { s: string; k: "vmove"; up?: number; down?: number }
+  /**
+   * The coin printed a volatility point newer than pivot time `after` (ms):
+   * optionally only a top (`T`) or a bottom (`B`), and only at absolute level
+   * `min` or beyond. `after` is set by the engine when the rule is saved.
+   */
+  | { s: string; k: "vnew"; side?: "T" | "B"; min?: number; after?: number };
+
+/**
  * Absolute exit levels a strategy sets on entry. Each field is optional and
  * independent; the whole position closes at market on the first one reached.
  */
@@ -222,6 +241,11 @@ export interface PositionPlan {
   tpRetracePrice?: number;
   /** When a check first saw the mark past `tpRetracePrice` on the profit side, ms. */
   tpRetraceArmedAt?: number;
+  /**
+   * Closes on another coin's volatility points (or the position's own
+   * coin's): the first rule that holds closes the position.
+   */
+  coins?: PlanCoinRule[];
   /**
    * Entry decisions only, never stored on a position: puts the retrace line
    * this many percent of price from the fill price, on the profit side. The
@@ -319,6 +343,8 @@ export type PositionCloseReason =
   | "PLAN_VPOINT"
   /** Back at `strategy.plan.tpRetracePrice` after the mark had been past it. */
   | "PLAN_TP_RETRACE"
+  /** One of `strategy.plan.coins` held. */
+  | "PLAN_COIN"
   | "UNKNOWN";
 
 export interface PositionCloseEvent {

@@ -770,4 +770,14 @@ describe("entry.getSymbols", () => {
     );
     expect(symbols).toEqual(["BTC", "DOGE", "SUI"]);
   });
+
+  it("keeps market sync for a coin an open position's plan reads", () => {
+    // BOTH:PLAN_COIN_EXIT — a coin rule's coin stays tracked while the position is open.
+    const plan = { coins: [{ k: "vnew", s: "ETH" }] };
+    const symbols = entry.getSymbols({ management: { symbols: ["SUI"] } } as any, [
+      { strategy: { plan }, symbol: "SUI" },
+      { closed: { t: NOW }, strategy: { plan: { coins: [{ k: "vnew", s: "XRP" }] } }, symbol: "SUI" },
+    ] as any);
+    expect(symbols).toEqual(["BTC", "ETH", "SUI"]);
+  });
 });

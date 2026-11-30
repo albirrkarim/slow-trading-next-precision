@@ -13,6 +13,7 @@ import type { RuntimeAccountTradingConfig } from "@/lib/system/runtime";
 import manualPosition from "@/lib/system/trading/manual-position";
 import pendingEntry from "@/lib/system/trading/pending-entry";
 import manualTrade from "@/lib/system/utils/ui/manual-trade";
+import planCoinDrafts from "@/lib/system/utils/ui/plan-coin-drafts";
 import type { TradePlan } from "@/lib/system/utils/ui/trade-plan";
 
 import ManualPositionFields, { type ManualPositionForm } from "./ManualPositionFields";
@@ -96,6 +97,7 @@ export default function ManualPositionDialog({
   const [openedAt] = useState(() => Date.now());
   const [form, setForm] = useState<ManualPositionForm>(() => ({
     account: firstAccount?.slug ?? "",
+    coins: [],
     direction: plan.side,
     exitOnNextVPoint: remembered?.vp === 1,
     notes: "",
@@ -142,6 +144,8 @@ export default function ManualPositionDialog({
   const leverage = positive(form.leverage);
   const timeoutHours = positive(form.timeoutHours);
   const tpRetracePct = positive(form.retrace);
+  const coinRules = useMemo(() => planCoinDrafts.toRules(form.coins), [form.coins]);
+  const coinsIncomplete = form.coins.some(planCoinDrafts.incomplete);
   const draft = useMemo<ManualPositionDraft | null>(() => {
     if (!account || !margin || !leverage) return null;
     return {
@@ -156,11 +160,12 @@ export default function ManualPositionDialog({
         sl: positive(form.sl),
         tp: positive(form.tp),
         tpRetracePct,
+        ...(coinRules.length > 0 ? { coins: coinRules } : {}),
       },
       symbol,
       trading,
     };
-  }, [account, form.direction, form.exitOnNextVPoint, form.notes, form.sl, form.tp, leverage, margin, openedAt, symbol, timeoutHours, tpRetracePct, trading]);
+  }, [account, coinRules, form.direction, form.exitOnNextVPoint, form.notes, form.sl, form.tp, leverage, margin, openedAt, symbol, timeoutHours, tpRetracePct, trading]);
   const armed = when === "armed";
   // The engine is only asked about an entry that would open now.
   const dryRun = useManualDryRun(armed ? null : draft);
@@ -238,7 +243,7 @@ export default function ManualPositionDialog({
     } else setFailure(outcome.blockReason ?? "The position was not opened.");
   };
 
-  const blocked = armed ? !armDraft : !draft || Boolean(dryRun.outcome?.blockReason);
+  const blocked = coinsIncomplete || (armed ? !armDraft : !draft || Boolean(dryRun.outcome?.blockReason));
   const size = margin && leverage ? `$${margin} × ${leverage}` : "";
   const where = isLive ? "live" : "in sandbox";
   const label = armed
@@ -283,6 +288,7 @@ export default function ManualPositionDialog({
             <ManualPositionFields
               form={form}
               leverage={leverageLimit}
+              movePct={movePct}
               onChange={update}
               state={state}
               symbol={symbol}

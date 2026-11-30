@@ -3,8 +3,10 @@ import type { NextApiRequest, NextApiResponse } from "next";
 import { systemLog } from "@/lib/system/logging";
 import runtimeAccounts from "@/lib/system/runtime/accounts";
 import { runtimeLogs, runtimePendingEntries, runtimeStorage } from "@/lib/system/storage";
+import tradingEntry from "@/lib/system/trading/entry";
 import manualPosition from "@/lib/system/trading/manual-position";
 import pendingEntry, { type PendingEntryInput } from "@/lib/system/trading/pending-entry";
+import planExit from "@/lib/system/trading/plan-exit";
 
 /** A finite number from untrusted input, else undefined. */
 function finite(value: unknown): number | undefined {
@@ -51,6 +53,7 @@ export default async function handler(
         to: finite(body.to) ?? 0,
         tp: finite(plan.tp),
         tpRetracePct: finite(plan.tpRetracePct),
+        coins: planExit.coins.normalize(plan.coins),
         // Without a config the position runs on its plan alone.
         trading: body.trading
           ? runtimeAccounts.trading.migrate(body.trading)
@@ -61,7 +64,7 @@ export default async function handler(
       const invalid =
         direction !== "LONG" && direction !== "SHORT"
           ? "Direction must be LONG or SHORT."
-          : pendingEntry.invalidReason(input, now);
+          : pendingEntry.invalidReason(input, now, tradingEntry.getSymbols(catalog.config));
       if (invalid) {
         res.status(400).json({ error: invalid });
         return;

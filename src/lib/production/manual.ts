@@ -119,14 +119,16 @@ async function openPosition(
 /**
  * Replaces the take profit, stop loss and timeout of one open position's
  * plan, serialized with the engine's stages. A level left out is removed.
- * The "next volatility point" exit is kept as it is. Refused, with the
+ * The "next volatility point" exit is kept as it is, and so are the coin
+ * rules unless a list is given. Refused, with the
  * reason, when a level would close the position at the current price.
  */
 async function setPositionPlan(params: {
   accountSlug: string;
   symbol: string;
   direction?: "LONG" | "SHORT";
-  plan: Pick<PositionPlan, "tp" | "sl" | "exp" | "tpRetracePrice">;
+  /** `coins` left out keeps the position's coin rules; an empty list removes them. */
+  plan: Pick<PositionPlan, "tp" | "sl" | "exp" | "tpRetracePrice" | "coins">;
 }): Promise<{ plan?: PositionPlan; error?: string }> {
   // PROD:MANUAL_POSITION_PLAN_EDIT
   const symbol = normalizeSymbol(params.symbol);
@@ -147,7 +149,14 @@ async function setPositionPlan(params: {
       }
       const { exp, sl, tp, tpRetracePrice } = params.plan;
       const current = position.strategy.plan;
+      const coinPoints = (coin: string) => context.state.vPointsMap[coin];
       const next = planExit.normalize({
+        // BOTH:PLAN_COIN_EXIT — a rule already on the plan keeps its marker;
+        // a new one counts from the coin's latest point now.
+        coins:
+          params.plan.coins === undefined
+            ? current?.coins
+            : planExit.coins.stamp({ existing: current?.coins, points: coinPoints, rules: params.plan.coins }),
         exp,
         sl,
         tp,
@@ -157,6 +166,8 @@ async function setPositionPlan(params: {
         vp: current?.vp,
       });
       const error = planExit.invalidReason({
+        // Only rules given now are checked: a kept rule that holds closes on the next pass anyway.
+        coinPoints: params.plan.coins === undefined ? undefined : coinPoints,
         direction: position.direction,
         now: context.state.currentTime,
         plan: next,
