@@ -263,13 +263,18 @@ shown. VWAP band lines are not copied: a rule chooses its own band.
 A condition whose indicator has no reading yet counts as not met, and a rule
 without conditions never fires, so a rule never fires on missing data.
 
-**Alerts dialog.** The Alerts button on a `/live` chart opens a dialog with
+**Alerts dialog.** The Alerts button in the `/live` top bar (with the number
+of rules that are on) opens one dialog for every coin, with
 the rules on the left and, on the right, what every rule shares: the alert
 indicator list and the volatility point source. On a narrower window the two
 are stacked, rules first.
 
-- It opens on the chart's coin; a chip per coin that has rules switches to
-  that coin's rules, so any coin's rules can be edited from any chart.
+- It opens on the first chart's coin. A coin picker shows any coin's rules,
+  charted or not; a chip per charted coin and per coin with rules switches
+  to it in one click.
+- "Import from chart" copies the page's indicators; one that follows the
+  candles takes the timeframe of the chosen coin's chart, else the first
+  chart's.
 - A rule can be copied, as a duplicate on its coin or to another coin.
 - Each rule shows its state (true now, not true now, not checked yet, check
   failed, no checks, off) and can be collapsed to its checks in one

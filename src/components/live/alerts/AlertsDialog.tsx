@@ -21,6 +21,12 @@ interface ChartSource {
   interval: string;
 }
 
+/** A chart on the page: its coin and timeframe. */
+interface PageChart {
+  symbol: string;
+  interval: string;
+}
+
 /**
  * The draft with the chart's visible indicators added, plus the chart's
  * Volatility Points source while its markers are shown, and what happened
@@ -115,33 +121,40 @@ function SaveBar({
 }
 
 /**
- * `/live` Alerts dialog: rules on the left, and on the right what every
- * rule shares — the alert indicator list and the volatility point source.
- * Rules only send a notification with a suggested plan; nothing here ever
- * opens a trade.
+ * `/live` Alerts dialog, opened from the page's top bar: rules on the left,
+ * and on the right what every rule shares — the alert indicator list and the
+ * volatility point source. Any coin can be picked; it opens on the first
+ * chart's coin. Rules only send a notification with a suggested plan;
+ * nothing here ever opens a trade.
  */
 export default function AlertsDialog({
   open,
-  symbol,
+  charts,
+  config,
   coins,
   alerts,
-  chart,
   onClose,
   onShowOnChart,
 }: {
   open: boolean;
-  /** Coin of the chart the dialog was opened from. */
-  symbol: string;
-  /** Coin suggestions, offered as targets when copying a rule. */
+  /** The charts on the page; their coins are always offered, the first is shown first. */
+  charts: PageChart[];
+  /** The page's indicator stack — the source of "Import from chart". */
+  config: ChartIndicatorsConfig;
+  /** Coin suggestions for the coin picker and for copying a rule. */
   coins: string[];
   alerts: AlertsApi;
-  /** The chart's indicator stack and timeframe — the source of "Import from chart". */
-  chart: ChartSource;
   onClose: () => void;
   onShowOnChart: (defs: FeatureIndicatorDefs) => void;
 }) {
   const { draft } = alerts;
-  const [coin, setCoin] = useState(symbol);
+  const [picked, setPicked] = useState<string | null>(null);
+  const coin = picked ?? charts[0]?.symbol ?? coins[0] ?? "BTC";
+  // Indicators that follow the candles take the timeframe of the coin's chart, else the first chart's.
+  const chart: ChartSource = {
+    config,
+    interval: (charts.find((item) => item.symbol === coin) ?? charts[0])?.interval ?? "5m",
+  };
   const [fullscreen, setFullscreen] = useState(false);
   const [closing, setClosing] = useState(false);
   const asking = closing && alerts.dirty;
@@ -199,7 +212,13 @@ export default function AlertsDialog({
               }}
             >
               <Box sx={column}>
-                <AlertRulesPanel alerts={alerts} charted={symbol} coin={coin} coins={coins} onCoinChange={setCoin} />
+                <AlertRulesPanel
+                  alerts={alerts}
+                  charted={charts.map((item) => item.symbol)}
+                  coin={coin}
+                  coins={coins}
+                  onCoinChange={setPicked}
+                />
               </Box>
               <Box sx={column}>
                 <Box sx={{ bgcolor: "action.hover", borderRadius: 2, display: "grid", gap: 2, p: 1.5 }}>

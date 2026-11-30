@@ -5,6 +5,7 @@ import TrendingUpIcon from "@mui/icons-material/TrendingUp";
 import { Button, ButtonGroup, Typography } from "@mui/material";
 import { useEffect } from "react";
 
+import toolbarCompact from "@/components/charts/toolbar-compact";
 import type { TradePlanSide } from "@/lib/system/utils/ui/trade-plan";
 
 /**
@@ -43,7 +44,7 @@ export default function TradePlanButtons({
           title="Draw a long plan, then open it as a position from its panel"
           variant={placing === "LONG" ? "contained" : "outlined"}
         >
-          Long
+          <span className={toolbarCompact.label}>Long</span>
         </Button>
         <Button
           color="error"
@@ -53,7 +54,7 @@ export default function TradePlanButtons({
           title="Draw a short plan, then open it as a position from its panel"
           variant={placing === "SHORT" ? "contained" : "outlined"}
         >
-          Short
+          <span className={toolbarCompact.label}>Short</span>
         </Button>
       </ButtonGroup>
       {placing && (

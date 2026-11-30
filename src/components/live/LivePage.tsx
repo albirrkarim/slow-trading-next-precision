@@ -1,8 +1,22 @@
 "use client";
 
 import CloseFullscreenIcon from "@mui/icons-material/CloseFullscreen";
+import NotificationsNoneIcon from "@mui/icons-material/NotificationsNone";
 import OpenInFullIcon from "@mui/icons-material/OpenInFull";
-import { Box, Chip, IconButton, MenuItem, Paper, Select, Tooltip, Typography } from "@mui/material";
+import {
+  Alert,
+  Badge,
+  Box,
+  Button,
+  Chip,
+  IconButton,
+  MenuItem,
+  Paper,
+  Select,
+  Snackbar,
+  Tooltip,
+  Typography,
+} from "@mui/material";
 import { useRef, useState, useSyncExternalStore } from "react";
 
 import { useChartIndicators } from "@/components/charts/indicators/useChartIndicators";
@@ -11,6 +25,7 @@ import DarkToggle from "@/components/ui/DarkToggle";
 import SidebarButton from "@/components/ui/SidebarButton";
 import type { IntervalKlines } from "@/lib/exchange";
 
+import AlertsDialog from "./alerts/AlertsDialog";
 import { useAlerts } from "./alerts/useAlerts";
 import type { LiveMarket } from "./binanceLiveSocket";
 import CoinPicker from "./CoinPicker";
@@ -56,6 +71,10 @@ export default function LivePage() {
   const indicators = useChartIndicators();
   const alerts = useAlerts();
   const pending = usePendingEntries();
+  // PROD:MANUAL_ALERT_RULES — one Alerts dialog for the page, any coin.
+  const [alertsOpen, setAlertsOpen] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const activeRules = alerts.draft?.rules.filter((rule) => rule.on).length ?? 0;
   const gridRef = useRef<HTMLDivElement>(null);
   const gridHeight = useFillHeight(gridRef, { enabled: true, fallback: 700, min: 360, reserve: 8 });
 
@@ -90,6 +109,20 @@ export default function LivePage() {
         <Typography fontWeight={700} sx={{ flex: 1 }} variant="h6">
           Live Chart
         </Typography>
+        {dashboard.state && (
+          <Badge badgeContent={activeRules} color="primary">
+            <Button
+              onClick={() => setAlertsOpen(true)}
+              size="small"
+              startIcon={<NotificationsNoneIcon fontSize="small" />}
+              sx={{ height: 34, textTransform: "none" }}
+              title="Your alert rules, for any coin: get a message when your own indicator conditions turn true. The number is how many rules are on."
+              variant="outlined"
+            >
+              Alerts
+            </Button>
+          </Badge>
+        )}
         {layout && (
           <LayoutPicker
             columns={layout.columns}
@@ -139,7 +172,6 @@ export default function LivePage() {
                   </Tooltip>
                 )
               }
-              alerts={alerts}
               controls={
                 <>
                   <CoinPicker
@@ -183,6 +215,23 @@ export default function LivePage() {
           </Paper>
         ))}
       </Box>
+      <AlertsDialog
+        alerts={alerts}
+        charts={shown.map(({ pane }) => ({ interval: pane.interval, symbol: pane.symbol }))}
+        coins={dashboard.coins}
+        config={indicators.config}
+        onClose={() => setAlertsOpen(false)}
+        onShowOnChart={(defs) => {
+          indicators.addFromDefs(defs);
+          setNotice("Alert indicators added to the charts.");
+        }}
+        open={alertsOpen}
+      />
+      <Snackbar autoHideDuration={8000} onClose={() => setNotice(null)} open={Boolean(notice)}>
+        <Alert onClose={() => setNotice(null)} severity="success" variant="filled">
+          {notice}
+        </Alert>
+      </Snackbar>
     </Box>
   );
 }

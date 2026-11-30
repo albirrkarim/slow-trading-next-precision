@@ -17,6 +17,8 @@ import { useState } from "react";
 import featureIndicators, { type FeatureIndicatorDefs } from "@/lib/features/indicators";
 import chartIndicators from "@/lib/system/utils/ui/chart-indicators";
 
+import toolbarCompact from "../toolbar-compact";
+
 import type { ChartIndicatorsApi } from "./useChartIndicators";
 
 export default function IndicatorsMenu({
@@ -44,9 +46,10 @@ export default function IndicatorsMenu({
         size="small"
         startIcon={<InsightsIcon fontSize="small" />}
         sx={{ height: 34, textTransform: "none" }}
+        title="Indicators: add VWAP, Supertrend or EMA, and show or hide the chart's layers"
         variant="outlined"
       >
-        Indicators
+        <span className={toolbarCompact.label}>Indicators</span>
       </Button>
       <Menu
         anchorEl={anchorEl}

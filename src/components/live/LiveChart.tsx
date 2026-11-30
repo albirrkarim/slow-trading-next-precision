@@ -1,8 +1,7 @@
 "use client";
 
-import NotificationsNoneIcon from "@mui/icons-material/NotificationsNone";
 import StraightenIcon from "@mui/icons-material/Straighten";
-import { Alert, Badge, Box, Button, Chip, CircularProgress, Snackbar, Tooltip, Typography } from "@mui/material";
+import { Alert, Box, Button, Chip, CircularProgress, Snackbar, Tooltip, Typography } from "@mui/material";
 import type { ReactNode } from "react";
 import { useMemo, useRef, useState } from "react";
 
@@ -10,6 +9,7 @@ import CurrencyChart from "@/components/charts/CurrencyChart";
 import { computePricePrecision } from "@/components/charts/CurrencyChart/precision";
 import IndicatorLegend from "@/components/charts/indicators/IndicatorLegend";
 import IndicatorsMenu from "@/components/charts/indicators/IndicatorsMenu";
+import toolbarCompact from "@/components/charts/toolbar-compact";
 import type { ChartIndicatorsApi } from "@/components/charts/indicators/useChartIndicators";
 import { useChartOverlays } from "@/components/charts/indicators/useChartOverlays";
 import { useElementHeight } from "@/components/charts/useElementHeight";
@@ -25,8 +25,6 @@ import tradePlan, {
 import vpointExcursions from "@/lib/system/utils/ui/vpoint-excursions";
 import vpoints from "@/lib/system/utils/vpoints";
 
-import AlertsDialog from "./alerts/AlertsDialog";
-import type { AlertsApi } from "./alerts/useAlerts";
 import type { LiveMarket } from "./binanceLiveSocket";
 import LivePendingEntries from "./manual/LivePendingEntries";
 import ManualPositionDialog from "./manual/ManualPositionDialog";
@@ -61,7 +59,6 @@ export default function LiveChart({
   actions,
   dashboard,
   indicators,
-  alerts,
   pending,
 }: {
   symbol: string;
@@ -75,8 +72,6 @@ export default function LiveChart({
   dashboard: LiveDashboard;
   /** The indicator stack, shared by every chart on the page. */
   indicators: ChartIndicatorsApi;
-  /** The operator's alert rules, shared by every chart on the page. */
-  alerts: AlertsApi;
   /** Entries armed on the server, shared by every chart on the page. */
   pending: PendingEntriesApi;
 }) {
@@ -205,9 +200,6 @@ export default function LiveChart({
   const [entryPlanId, setEntryPlanId] = useState<string | null>(null);
   const entryPlan = plans.plans.find((plan) => plan.id === entryPlanId);
   const [notice, setNotice] = useState<string | null>(null);
-  // PROD:MANUAL_ALERT_RULES — the operator's own rules for this coin.
-  const [alertsOpen, setAlertsOpen] = useState(false);
-  const activeRules = alerts.draft?.rules.filter((rule) => rule.on && rule.symbol === symbol).length ?? 0;
   /** Account of the position whose drawing is being acted on. */
   const activeAccount = dashboard.state?.accounts.find(
     (account) => account.slug === positionPlans.active?.position.account,
@@ -238,7 +230,8 @@ export default function LiveChart({
 
   return (
     <Box sx={{ display: "flex", flexDirection: "column", gap: 1, height: "100%", minHeight: 0 }}>
-      <Box sx={{ alignItems: "center", display: "flex", flexWrap: "wrap", gap: 1 }}>
+      {/* Narrower than one row of controls and labelled buttons, the buttons show only their icon. */}
+      <Box sx={{ alignItems: "center", display: "flex", flexWrap: "wrap", gap: 1, ...toolbarCompact.sx(940) }}>
         {controls}
         <IndicatorsMenu hasVPoints indicators={indicators} />
         <TradePlanButtons
@@ -265,23 +258,9 @@ export default function LiveChart({
             sx={{ height: 34, textTransform: "none" }}
             variant={measuring ? "contained" : "outlined"}
           >
-            Measure
+            <span className={toolbarCompact.label}>Measure</span>
           </Button>
         </Tooltip>
-        {dashboard.state && (
-          <Badge badgeContent={activeRules} color="primary">
-            <Button
-              onClick={() => setAlertsOpen(true)}
-              size="small"
-              startIcon={<NotificationsNoneIcon fontSize="small" />}
-              sx={{ height: 34, textTransform: "none" }}
-              title="Your alert rules for this coin: get a message when your own indicator conditions turn true"
-              variant="outlined"
-            >
-              Alerts
-            </Button>
-          </Badge>
-        )}
         <Chip color={chip.color} label={chip.label} size="small" variant="outlined" />
         {live.loadingOlder && (
           <Typography color="text.secondary" variant="caption">
@@ -420,18 +399,6 @@ export default function LiveChart({
           }
         />
       )}
-      <AlertsDialog
-        alerts={alerts}
-        chart={{ config: indicators.config, interval }}
-        coins={dashboard.coins}
-        onClose={() => setAlertsOpen(false)}
-        onShowOnChart={(defs) => {
-          indicators.addFromDefs(defs);
-          setNotice("Alert indicators added to the chart.");
-        }}
-        open={alertsOpen}
-        symbol={symbol}
-      />
       <Snackbar autoHideDuration={8000} onClose={() => setNotice(null)} open={Boolean(notice)}>
         <Alert onClose={() => setNotice(null)} severity="success" variant="filled">
           {notice}

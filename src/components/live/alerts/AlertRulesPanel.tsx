@@ -6,6 +6,8 @@ import { Box, Button, Chip, Typography } from "@mui/material";
 import alertRules from "@/lib/system/alerts/rules";
 import type { ManualAlertRule } from "@/lib/system/alerts/types";
 
+import CoinPicker from "../CoinPicker";
+
 import { AlertTitle } from "./AlertHelp";
 import AlertRuleCard from "./AlertRuleCard";
 import type { AlertsApi } from "./useAlerts";
@@ -20,8 +22,8 @@ function copyName(rule: ManualAlertRule, coin: string): string {
 }
 
 /**
- * The rules of one coin, with a chip per coin that has rules so any coin's
- * rules can be edited from any chart.
+ * The rules of one coin. Any coin can be picked; a chip per charted coin and
+ * per coin with rules switches to it in one click.
  */
 export default function AlertRulesPanel({
   coin,
@@ -32,9 +34,9 @@ export default function AlertRulesPanel({
 }: {
   /** Coin whose rules are shown. */
   coin: string;
-  /** Coin of the chart the dialog was opened from; always offered. */
-  charted: string;
-  /** Coins a rule can be copied to, besides the ones that already have rules. */
+  /** Coins on the page's charts; always offered as chips. */
+  charted: string[];
+  /** Suggestions for the coin picker and for copying a rule. */
   coins: string[];
   alerts: AlertsApi;
   onCoinChange: (coin: string) => void;
@@ -44,7 +46,8 @@ export default function AlertRulesPanel({
 
   const counts = new Map<string, number>();
   for (const rule of draft.rules) counts.set(rule.symbol, (counts.get(rule.symbol) ?? 0) + 1);
-  const withRules = [charted, ...[...counts.keys()].filter((symbol) => symbol !== charted).sort()];
+  // Charted coins first, then other coins with rules, then a coin picked from the list.
+  const withRules = [...new Set([...charted, ...[...counts.keys()].sort(), coin])];
   const copyTargets = [...new Set([...withRules, ...coins])];
   const rules = draft.rules.filter((rule) => rule.symbol === coin);
   const setRule = (id: string, next: ManualAlertRule | null) =>
@@ -57,9 +60,16 @@ export default function AlertRulesPanel({
   return (
     <Box sx={{ display: "grid", gap: 1.25 }}>
       <Box sx={{ alignItems: "center", display: "flex", flexWrap: "wrap", gap: 1 }}>
-        <AlertTitle info="A rule watches one coin and sends you a message when its checks turn true. It never opens, changes or closes a trade. Pick a coin to see its rules; the number is how many it has.">
+        <AlertTitle info="A rule watches one coin and sends you a message when its checks turn true. It never opens, changes or closes a trade. Pick any coin to see or add its rules; the chips are the charted coins and the coins with rules, with how many rules each has.">
           Rules
         </AlertTitle>
+        <CoinPicker onChange={onCoinChange} options={copyTargets} value={coin} />
+        <Box sx={{ flex: 1 }} />
+        <Button onClick={() => add(alertRules.create(coin))} size="small" startIcon={<AddIcon />} variant="outlined">
+          Add a rule for {coin}
+        </Button>
+      </Box>
+      <Box sx={{ alignItems: "center", display: "flex", flexWrap: "wrap", gap: 1 }}>
         {withRules.map((symbol) => (
           <Chip
             color={symbol === coin ? "primary" : "default"}
@@ -70,10 +80,6 @@ export default function AlertRulesPanel({
             variant={symbol === coin ? "filled" : "outlined"}
           />
         ))}
-        <Box sx={{ flex: 1 }} />
-        <Button onClick={() => add(alertRules.create(coin))} size="small" startIcon={<AddIcon />} variant="outlined">
-          Add a rule for {coin}
-        </Button>
       </Box>
       {rules.length === 0 && (
         <Box sx={{ border: 1, borderColor: "divider", borderRadius: 1, borderStyle: "dashed", px: 2, py: 3, textAlign: "center" }}>
