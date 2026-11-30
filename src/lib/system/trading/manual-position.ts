@@ -48,7 +48,10 @@ export interface ManualPositionRequest {
   /** Margin to commit, USDT. */
   marginUsdt: number;
   leverage: number;
-  /** TP price, SL price and timeout drawn on the chart; each optional. */
+  /**
+   * TP price, SL price and timeout drawn on the chart, and `tpRetracePct`
+   * for a retrace line that many percent from the fill price; each optional.
+   */
   plan?: PositionPlan;
   /** Close on the next volatility point the coin prints, top or bottom. */
   exitOnNextVPoint?: boolean;

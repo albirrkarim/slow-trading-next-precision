@@ -4,6 +4,7 @@
  * ladder, the stop loss, and a timeout. Nothing here places orders or feeds
  * the engine. Pure; no I/O.
  */
+import planExit from "@/lib/system/trading/plan-exit";
 import type { Position } from "@/lib/system/trading/types";
 
 export type TradePlanSide = "LONG" | "SHORT";
@@ -286,10 +287,13 @@ function fromPending(entry: {
   to: number;
   tp?: number;
   sl?: number;
+  /** TP retrace line, percent from the fill price; drawn from the entry price. */
+  tpRetracePct?: number;
   band: { low: number; high: number };
 }): TradePlan {
   const up = entry.dir === "LONG";
   return {
+    ...(entry.tpRetracePct ? { retrace: planExit.retraceLine(entry.dir, entry.entry, entry.tpRetracePct) } : {}),
     band: entry.band,
     end: entry.to,
     entry: entry.entry,

@@ -5,6 +5,7 @@
  * recalculates everything at execution.
  */
 import type { RuntimeAccountTradingConfig } from "@/lib/system/runtime";
+import planExit from "@/lib/system/trading/plan-exit";
 import type { PositionDirection } from "@/lib/system/trading/types";
 
 /** Binance futures taker fee, used until the engine reports its own rate. */
@@ -20,6 +21,10 @@ export interface ManualTradeInput {
   leverage: number;
   tp?: number;
   sl?: number;
+  /** TP retrace line, percent of price from the entry on the profit side. */
+  tpRetracePct?: number;
+  /** TP retrace line as a price (an open position's); it wins over the percent. */
+  tpRetracePrice?: number;
   /** One-way fee as a fraction of notional. */
   feeRate?: number;
   trading?: Pick<RuntimeAccountTradingConfig, "stopLossPercent" | "stopLossUSDT">;
@@ -34,6 +39,8 @@ export interface ManualTradeEstimate {
   tpUsdt?: number;
   /** Net result at the SL price, after fees (negative); undefined without an SL. */
   slUsdt?: number;
+  /** The TP retrace line's price and the net result of closing there; undefined without one. */
+  retrace?: { price: number; usdt: number };
   /** tpUsdt / |slUsdt|; undefined unless both exist and the SL is a loss. */
   rr?: number;
   /** Price where an isolated position loses its whole margin (no maintenance margin). */
@@ -74,6 +81,13 @@ function estimate(input: ManualTradeInput): ManualTradeEstimate | undefined {
   const feesUsdt = notionalUsdt * (input.feeRate ?? DEFAULT_FEE_RATE) * 2;
   const tpUsdt = input.tp && input.tp > 0 ? resultAt(input, input.tp) : undefined;
   const slUsdt = input.sl && input.sl > 0 ? resultAt(input, input.sl) : undefined;
+  const retracePct = input.tpRetracePct;
+  const retracePrice =
+    input.tpRetracePrice && input.tpRetracePrice > 0
+      ? input.tpRetracePrice
+      : retracePct && retracePct > 0 && retracePct < 100
+        ? planExit.retraceLine(input.direction, entry, retracePct)
+        : undefined;
 
   // The exit rules also stop a trade by net USDT loss and by percent price
   // move; whichever sits closer to the entry than the SL line fires first.
@@ -97,6 +111,7 @@ function estimate(input: ManualTradeInput): ManualTradeEstimate | undefined {
     liquidation: leverage > 1 ? entry * (1 - sign(input.direction) / leverage) : undefined,
     notionalUsdt,
     quantity: notionalUsdt / entry,
+    retrace: retracePrice === undefined ? undefined : { price: retracePrice, usdt: resultAt(input, retracePrice) },
     rr: tpUsdt !== undefined && slUsdt !== undefined && slUsdt < 0 ? tpUsdt / -slUsdt : undefined,
     slUsdt,
     tpUsdt,

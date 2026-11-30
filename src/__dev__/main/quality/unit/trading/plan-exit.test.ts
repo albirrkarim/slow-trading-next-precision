@@ -185,6 +185,39 @@ describe("strategy plan exit levels", () => {
     expect(positions.getSpeedupReasons({ position: waiting })).not.toContain("TP_RETRACE_ARMED");
   });
 
+  it("turns an entry's retrace-line percent into a price from the fill price", () => {
+    // BOTH:PLAN_TP_RETRACE_PCT
+    expect(planExit.atEntry({ direction: "LONG", entry: 100, plan: { tp: 104, tpRetracePct: 2 } })).toEqual({ tp: 104, tpRetracePrice: 102 });
+    expect(planExit.atEntry({ direction: "SHORT", entry: 100, plan: { tp: 96, tpRetracePct: 2 } })).toEqual({ tp: 96, tpRetracePrice: 98 });
+    // The percent is never stored, and a line given as a price wins.
+    expect(planExit.atEntry({ direction: "LONG", entry: 100, plan: { tpRetracePct: 2, tpRetracePrice: 103 } })).toEqual({ tpRetracePrice: 103 });
+    // An unusable percent leaves no line; a plan without one is only cleaned.
+    expect(planExit.atEntry({ direction: "LONG", entry: 100, plan: { sl: 95, tpRetracePct: 100 } })).toEqual({ sl: 95 });
+    expect(planExit.atEntry({ direction: "LONG", entry: 100, plan: { tpRetracePct: 0 } })).toBeUndefined();
+    expect(planExit.atEntry({ direction: "LONG", entry: 100, plan: { sl: 95 } })).toEqual({ sl: 95 });
+
+    // The created line waits like one set by hand: passed first, then a move back closes.
+    const plan = planExit.atEntry({ direction: "LONG", entry: 100, plan: { tp: 104, tpRetracePct: 2 } });
+    expect(planExit.evaluate({ direction: "LONG", plan, price: 101.5, t: NOW })).toBeNull();
+    const armed = planExit.arm({ direction: "LONG", plan, price: 102.1, t: NOW });
+    expect(armed?.tpRetraceArmedAt).toBe(NOW);
+    expect(planExit.evaluate({ direction: "LONG", plan: armed, price: 102, t: NOW })?.reason).toBe("PLAN_TP_RETRACE");
+  });
+
+  it("refuses a retrace-line percent that is out of range or would sit beyond the take profit", () => {
+    // BOTH:PLAN_TP_RETRACE_PCT
+    const check = (plan: PositionPlan, direction: "LONG" | "SHORT" = "LONG") =>
+      planExit.invalidReason({ direction, now: NOW, plan, price: 100 });
+    expect(check({ tp: 104, tpRetracePct: 2 })).toBeUndefined();
+    expect(check({ tpRetracePct: 2 })).toBeUndefined();
+    // 0 means no automatic line.
+    expect(check({ tpRetracePct: 0 })).toBeUndefined();
+    expect(check({ tpRetracePct: -1 })).toMatch(/above 0 and below 100/);
+    expect(check({ tpRetracePct: 100 })).toMatch(/above 0 and below 100/);
+    expect(check({ tp: 104, tpRetracePct: 4 })).toMatch(/at or beyond the take profit 104/);
+    expect(check({ tp: 96, tpRetracePct: 5 }, "SHORT")).toMatch(/at or beyond the take profit 96/);
+  });
+
   it("leaves positions without a plan to the account rules", async () => {
     const position = createTestPosition({ entryPrice: 100, quantity: 1, notionalUsdt: 100 });
     expect(await tradingExit.findDecision(makeContext(111), position)).toBeNull();

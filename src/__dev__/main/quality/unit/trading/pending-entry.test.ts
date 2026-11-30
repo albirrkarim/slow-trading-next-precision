@@ -54,6 +54,12 @@ describe("pending entry", () => {
     expect(pendingEntry.invalidReason(input({ tp: 69.5 }), NOW)).toMatch(/Take profit 69.5 must be below the trigger area/);
     expect(pendingEntry.invalidReason(input({ sl: 70.2 }), NOW)).toMatch(/Stop loss 70.2 must be above the trigger area/);
     expect(pendingEntry.invalidReason(input({ dir: "LONG", sl: 68, tp: 72 }), NOW)).toBeUndefined();
+    // BOTH:PLAN_TP_RETRACE_PCT — the retrace line must stay short of the take
+    // profit wherever in the trigger area the entry fills.
+    expect(pendingEntry.invalidReason(input({ tpRetracePct: 1 }), NOW)).toBeUndefined();
+    expect(pendingEntry.invalidReason(input({ tpRetracePct: 2 }), NOW)).toMatch(/at or beyond the take profit 68/);
+    expect(pendingEntry.invalidReason(input({ tpRetracePct: 0 }), NOW)).toBeUndefined();
+    expect(pendingEntry.invalidReason(input({ tpRetracePct: 100 }), NOW)).toMatch(/above 0 and below 100/);
   });
 
   it("waits outside the window or the area, opens inside both, and expires after the window", () => {
@@ -92,6 +98,8 @@ describe("pending entry", () => {
       plan: { exp: NOW + 5 * HOUR, sl: 71, tp: 68 },
       symbol: "SOL",
     });
+    expect(pendingEntry.toRequest(armed({ tpRetracePct: 1 })).plan).toEqual({ exp: undefined, sl: 71, tp: 68, tpRetracePct: 1 });
+    expect(armed()).not.toHaveProperty("tpRetracePct");
     // An entry without TP/SL stores none.
     expect(armed({ sl: undefined, tp: undefined })).not.toHaveProperty("tp");
 

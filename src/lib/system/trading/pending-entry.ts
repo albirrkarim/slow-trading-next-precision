@@ -8,6 +8,7 @@
 import type { RuntimeAccountTradingConfig, RuntimeMode } from "../runtime";
 
 import type { ManualPositionRequest } from "./manual-position";
+import planExit from "./plan-exit";
 import reserve from "./reserve";
 import type { PositionDirection } from "./types";
 
@@ -47,6 +48,8 @@ export interface PendingEntry {
   exp?: number;
   /** Close the opened position on the next volatility point. */
   vp?: boolean;
+  /** The opened position's TP retrace line, percent of price from its fill price. */
+  tpRetracePct?: number;
   trading: RuntimeAccountTradingConfig;
   notes?: string;
   status: PendingEntryStatus;
@@ -107,6 +110,16 @@ function invalidReason(input: PendingEntryInput, now: number): string | undefine
     return `Stop loss ${input.sl} must be ${up ? "below" : "above"} the trigger area (${range.low.toPrecision(6)}–${range.high.toPrecision(6)}).`;
   }
   if (input.exp !== undefined && input.exp <= input.from) return "The position timeout must be after the window starts.";
+  // 0 means no automatic line.
+  if (input.tpRetracePct) {
+    if (!(input.tpRetracePct > 0 && input.tpRetracePct < 100)) return "The TP retrace line percent must be above 0 and below 100.";
+    // Measured from the fill price, which can be anywhere in the trigger
+    // area: the line has to stay short of the take profit from its far end too.
+    const line = planExit.retraceLine(input.dir, up ? range.high : range.low, input.tpRetracePct);
+    if (input.tp !== undefined && (up ? line >= input.tp : line <= input.tp)) {
+      return `A TP retrace line ${input.tpRetracePct}% from the entry could sit at or beyond the take profit ${input.tp}: the take profit would always close first.`;
+    }
+  }
   return undefined;
 }
 
@@ -133,6 +146,7 @@ function create(input: PendingEntryInput, mode: RuntimeMode, now: number): Pendi
     ...(positive(input.sl) ? { sl: input.sl } : {}),
     ...(positive(input.exp) ? { exp: input.exp } : {}),
     ...(input.vp ? { vp: true } : {}),
+    ...(positive(input.tpRetracePct) ? { tpRetracePct: input.tpRetracePct } : {}),
     ...(input.notes ? { notes: input.notes } : {}),
   };
 }
@@ -182,7 +196,7 @@ function toRequest(entry: PendingEntry): ManualPositionRequest {
     leverage: entry.leverage,
     marginUsdt: entry.marginUsdt,
     notes,
-    plan: { exp: entry.exp, sl: entry.sl, tp: entry.tp },
+    plan: { exp: entry.exp, sl: entry.sl, tp: entry.tp, tpRetracePct: entry.tpRetracePct },
     symbol: entry.symbol,
     trading: entry.trading,
   };

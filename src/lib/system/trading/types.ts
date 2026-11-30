@@ -222,6 +222,13 @@ export interface PositionPlan {
   tpRetracePrice?: number;
   /** When a check first saw the mark past `tpRetracePrice` on the profit side, ms. */
   tpRetraceArmedAt?: number;
+  /**
+   * Entry decisions only, never stored on a position: puts the retrace line
+   * this many percent of price from the fill price, on the profit side. The
+   * entry commit turns it into `tpRetracePrice`. Above 0 and below 100; 0
+   * or absent means no automatic line. Ignored when `tpRetracePrice` is given.
+   */
+  tpRetracePct?: number;
 }
 
 export interface PositionPnlPoint {

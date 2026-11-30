@@ -1,23 +1,24 @@
 "use client";
 
-import { Box, Button, Checkbox, FormControlLabel, MenuItem, TextField, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
+import { Box, Button, MenuItem, TextField, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
 
+import SettingsInfoField from "@/components/settings/Components/SettingsInfoField";
 import type { RuntimeDashboardState } from "@/lib/system/dashboard";
 import leverageLimit, { type LeverageTier } from "@/lib/system/trading/leverage-limit";
 import type { PositionDirection } from "@/lib/system/trading/types";
 
-/** The entry form's raw inputs; numbers stay text until the draft is built. */
-export interface ManualPositionForm {
+import { AlertHelp, AlertTitle } from "../alerts/AlertHelp";
+import ManualPlanFields, { type ManualPlanForm } from "./ManualPlanFields";
+
+/**
+ * The entry form's raw inputs; numbers stay text until the draft is built.
+ * Its plan's `retrace` is a percent of price from the fill price.
+ */
+export interface ManualPositionForm extends ManualPlanForm {
   account: string;
   direction: PositionDirection;
   margin: string;
   leverage: string;
-  tp: string;
-  sl: string;
-  /** Hours from now until the position is closed regardless of price; blank = none. */
-  timeoutHours: string;
-  /** Close on the next volatility point the coin prints, top or bottom. */
-  exitOnNextVPoint: boolean;
   notes: string;
 }
 
@@ -46,11 +47,15 @@ function LeverageHint({
   leverage: number;
   onUseMax: (max: number) => void;
 }) {
+  const row = { alignItems: "center", display: "flex", gap: 0.25, gridColumn: "1 / -1", mt: -1 } as const;
   if (error) {
     return (
-      <Typography color="warning.main" sx={{ gridColumn: "1 / -1", mt: -1 }} variant="caption">
-        {error}
-      </Typography>
+      <Box sx={row}>
+        <Typography color="warning.main" variant="caption">
+          Binance leverage limit unavailable
+        </Typography>
+        <AlertHelp info={error} />
+      </Box>
     );
   }
   const max = leverageLimit.maxFor(tiers, margin);
@@ -58,12 +63,16 @@ function LeverageHint({
   const over = leverage > max;
   const tier = leverageLimit.tierOf(tiers, margin * max);
   return (
-    <Box sx={{ alignItems: "center", display: "flex", gap: 0.5, gridColumn: "1 / -1", mt: -1 }}>
-      <Typography color={over ? "warning.main" : "text.secondary"} sx={{ flex: 1 }} variant="caption">
-        {over
-          ? `Above Binance's ${max}× for ${symbol} at $${+margin.toFixed(2)} margin: a live order would be rejected.`
-          : `${symbol} on Binance: up to ${max}× at this margin${tier ? ` (positions under ${compactUsd(tier.to)})` : ""}.`}
+    <Box sx={row}>
+      <Typography color={over ? "warning.main" : "text.secondary"} variant="caption">
+        {over ? `Above Binance's ${max}×: a live order would be rejected` : `Binance: up to ${max}× at this margin`}
       </Typography>
+      <AlertHelp
+        info={`${symbol} on Binance allows up to ${max}× at $${+margin.toFixed(2)} margin${
+          tier ? ` (positions under ${compactUsd(tier.to)})` : ""
+        }. Nothing is blocked here: sandbox accepts any leverage, and a live order above the limit is rejected by the exchange.`}
+      />
+      <Box sx={{ flex: 1 }} />
       {leverage !== max && (
         <Button onClick={() => onUseMax(max)} size="small" sx={{ minWidth: 0, px: 1, py: 0, textTransform: "none" }}>
           Use {max}×
@@ -88,7 +97,8 @@ export default function ManualPositionFields({
   /** The coin's Binance leverage tiers (empty when unknown), or why they could not be read. */
   leverage: { tiers: LeverageTier[]; error?: string };
 }) {
-  const text = (key: Exclude<keyof ManualPositionForm, "exitOnNextVPoint">) => ({
+  const text = (key: "account" | "leverage" | "margin" | "notes") => ({
+    fullWidth: true,
     onChange: (event: { target: { value: string } }) => onChange({ [key]: event.target.value }),
     size: "small" as const,
     value: form[key],
@@ -97,75 +107,58 @@ export default function ManualPositionFields({
     state.accountSummaries.find((summary) => summary.slug === slug)?.balances.spendableQuoteAsset;
 
   return (
-    <Box sx={{ display: "grid", gap: 1.5 }}>
-      <Box sx={{ display: "grid", gap: 1.5, gridTemplateColumns: "1fr auto" }}>
-        <TextField {...text("account")} label="Account" select>
-          {state.accounts.map((account) => (
-            <MenuItem key={account.slug} value={account.slug}>
-              {account.name}
-              {spendable(account.slug) !== undefined && ` · $${spendable(account.slug)!.toFixed(2)} spendable`}
-              {!account.enabled && " · new entries off"}
-            </MenuItem>
-          ))}
-        </TextField>
-        <ToggleButtonGroup
-          exclusive
-          onChange={(_, direction: PositionDirection | null) => direction && onChange({ direction })}
-          size="small"
-          value={form.direction}
-        >
-          <ToggleButton color="success" value="LONG">
-            Long
-          </ToggleButton>
-          <ToggleButton color="error" value="SHORT">
-            Short
-          </ToggleButton>
-        </ToggleButtonGroup>
+    <Box sx={{ display: "grid", gap: 2.5 }}>
+      <Box sx={{ display: "grid", gap: 1.5 }}>
+        <AlertTitle variant="overline">Account and size</AlertTitle>
+        <Box sx={{ display: "grid", gap: 1.5, gridTemplateColumns: "1fr auto" }}>
+          <TextField {...text("account")} label="Account" select>
+            {state.accounts.map((account) => (
+              <MenuItem key={account.slug} value={account.slug}>
+                {account.name}
+                {spendable(account.slug) !== undefined && ` · $${spendable(account.slug)!.toFixed(2)} spendable`}
+                {!account.enabled && " · new entries off"}
+              </MenuItem>
+            ))}
+          </TextField>
+          <ToggleButtonGroup
+            exclusive
+            onChange={(_, direction: PositionDirection | null) => direction && onChange({ direction })}
+            size="small"
+            value={form.direction}
+          >
+            <ToggleButton color="success" value="LONG">
+              Long
+            </ToggleButton>
+            <ToggleButton color="error" value="SHORT">
+              Short
+            </ToggleButton>
+          </ToggleButtonGroup>
+        </Box>
+        <Box sx={{ display: "grid", gap: 1.5, gridTemplateColumns: "1fr 1fr" }}>
+          <SettingsInfoField
+            {...text("margin")}
+            info="Your own money put into this position, in USDT. Position size = margin × leverage. The engine can commit less when the balance or the averaging reserve does not fit. Remembered per account for the next entry."
+            label="Margin, USDT"
+            slotProps={NUMBER_PROPS}
+          />
+          <SettingsInfoField
+            {...text("leverage")}
+            info="Multiplier on the margin. Higher leverage brings the liquidation price closer. Remembered per account for the next entry."
+            label="Leverage"
+            slotProps={NUMBER_PROPS}
+          />
+          <LeverageHint
+            error={leverage.error}
+            leverage={Number(form.leverage)}
+            margin={Number(form.margin)}
+            onUseMax={(max) => onChange({ leverage: String(max) })}
+            symbol={symbol}
+            tiers={leverage.tiers}
+          />
+        </Box>
       </Box>
 
-      <Box sx={{ display: "grid", gap: 1.5, gridTemplateColumns: "1fr 1fr" }}>
-        <TextField {...text("margin")} label="Margin, USDT" slotProps={NUMBER_PROPS} />
-        <TextField {...text("leverage")} label="Leverage" slotProps={NUMBER_PROPS} />
-        <LeverageHint
-          error={leverage.error}
-          leverage={Number(form.leverage)}
-          margin={Number(form.margin)}
-          onUseMax={(max) => onChange({ leverage: String(max) })}
-          symbol={symbol}
-          tiers={leverage.tiers}
-        />
-      </Box>
-
-      <Box>
-        <Typography fontWeight={700} variant="subtitle2">
-          Plan
-        </Typography>
-        <Typography color="text.secondary" variant="caption">
-          Fixed prices and a timeout from your drawing. The engine closes the whole position at the first one reached.
-          Leave one blank to skip it.
-        </Typography>
-      </Box>
-      <Box sx={{ display: "grid", gap: 1.5, gridTemplateColumns: "1fr 1fr 1fr" }}>
-        <TextField {...text("tp")} label="Take profit price" slotProps={NUMBER_PROPS} />
-        <TextField {...text("sl")} label="Stop loss price" slotProps={NUMBER_PROPS} />
-        <TextField {...text("timeoutHours")} label="Timeout, hours" slotProps={NUMBER_PROPS} />
-      </Box>
-      <Box>
-        <FormControlLabel
-          control={
-            <Checkbox
-              checked={form.exitOnNextVPoint}
-              onChange={(_, exitOnNextVPoint) => onChange({ exitOnNextVPoint })}
-              size="small"
-            />
-          }
-          label="Close on the next volatility point, top or bottom"
-        />
-        <Typography color="text.secondary" component="div" sx={{ ml: 3.75 }} variant="caption">
-          The position closes at market as soon as the engine detects a new volatility point on this coin, whichever
-          side it is on and whatever the PnL. {form.exitOnNextVPoint && "Averaging will not run: the point that would trigger it closes the position first."}
-        </Typography>
-      </Box>
+      <ManualPlanFields form={form} mode="entry" onChange={onChange} />
 
       <TextField {...text("notes")} label="Note (optional)" multiline placeholder="Why this trade?" />
     </Box>

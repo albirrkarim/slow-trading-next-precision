@@ -484,6 +484,16 @@ describe("entryMonitoring.executeDecision — pair dispatch", () => {
     expect(state.openPositions[0].strategy.plan).toEqual({ exp: NOW + 3_600_000, sl: 0.95 });
   });
 
+  // BOTH:PLAN_TP_RETRACE_PCT — the percent becomes a line measured from the fill price.
+  it("turns a plan's retrace-line percent into a price from the filled position", async () => {
+    const state = makeState();
+    const filled = leg();
+    filled.exposure.averageEntryPrice = 1.02;
+    const context = makeContext(state, { onAction: vi.fn(async () => filled) });
+    await entryMonitoring.executeDecision(context, entryDecision({ plan: { tp: 1.1, tpRetracePct: 2 } }));
+    expect(state.openPositions[0].strategy.plan).toEqual({ tp: 1.1, tpRetracePrice: 1.0404 });
+  });
+
   it("rejects a pair when the adapter has no onPairAction", async () => {
     const state = makeState();
     const context = makeContext(state, {

@@ -85,6 +85,8 @@ describe("manual position from /live", () => {
 
     expect(decision).toMatchObject({ accountSlug: "main", direction: "LONG", manual: true, symbol: "SOL", type: "entry" });
     expect(decision.plan).toEqual({ exp: NOW + 3_600_000, sl: 95, tp: 110 });
+    // BOTH:PLAN_TP_RETRACE_PCT — the percent rides on the decision; the entry commit makes it a price.
+    expect(decide(makeContext(), { plan: { tp: 110, tpRetracePct: 2 } }).plan).toEqual({ tp: 110, tpRetracePct: 2 });
     expect(decision.entrySignal.investAmount).toBe(20);
     // Exact margin and leverage; entry-only account fields and notes are not frozen.
     expect(decision.trading).toMatchObject({ exactLeverage: 4, maxEntryMargin: 20, maxEntryMarginPct: 0, notes: "", takeProfitPercent: 1 });
@@ -174,6 +176,9 @@ describe("manual position from /live", () => {
     expect(manualPosition.decide(context, request({ plan: { tp: 99 } }))).toMatch(/Take profit 99 must be above/);
     expect(manualPosition.decide(context, request({ plan: { sl: 101 } }))).toMatch(/Stop loss 101 must be below/);
     expect(manualPosition.decide(context, request({ plan: { exp: NOW - 1 } }))).toMatch(/timeout is already in the past/);
+    // BOTH:PLAN_TP_RETRACE_PCT
+    expect(manualPosition.decide(context, request({ plan: { tp: 110, tpRetracePct: 10 } }))).toMatch(/at or beyond the take profit 110/);
+    expect(manualPosition.decide(context, request({ plan: { tpRetracePct: 150 } }))).toMatch(/above 0 and below 100/);
     expect(manualPosition.decide(context, request({ marginUsdt: 0 }))).toMatch(/Margin must be at least/);
     expect(manualPosition.decide(context, request({ leverage: 0 }))).toMatch(/Leverage must be between/);
     expect(manualPosition.decide(context, request({ symbol: "ETH" }))).toMatch(/No price available for ETH/);

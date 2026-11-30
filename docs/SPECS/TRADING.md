@@ -1077,6 +1077,26 @@ position.
 
 TC: `BOTH:PLAN_TP_RETRACE`
 
+**Retrace line from a percent.** An entry decision's plan may carry
+`tpRetracePct` instead of `tpRetracePrice`: a percent of price, above 0 and
+below 100 (0 or absent means no automatic line). The shared entry commit
+turns it into the line, measured from the position's real fill price on the
+profit side:
+
+- LONG: `tpRetracePrice = fill × (1 + tpRetracePct / 100)`
+- SHORT: `tpRetracePrice = fill × (1 − tpRetracePct / 100)`
+
+The percent itself is never stored on the position; from then on the line is
+an ordinary retrace line (it waits to be passed, it can be moved or removed
+from `/live`, and averaging does not move it). Example: `tpRetracePct: 2`
+with a take profit 4% away — once the price has moved more than 2% in the
+trade's favor, a move back to +2% closes the position. A `tpRetracePrice`
+given in the same plan wins. A manual request (B.5.5, B.5.6) is refused when
+the percent is out of range, or when the line would sit at or beyond the take
+profit, where it could never work.
+
+TC: `BOTH:PLAN_TP_RETRACE_PCT`
+
 ## B.5 Manual positions from /live
 
 The operator can open a position by hand from `/live`. The page never writes
@@ -1220,8 +1240,14 @@ TC: `BOTH:MANUAL_POSITION_PLAN_ONLY`
 - A drawn plan's panel has **Open position…**, which opens the entry form
   with the drawing's side, TP1, SL and timeout. Only TP1 becomes the
   position's take profit; further TP lines are drawing aids.
-- The form shows, before entry: position size, fees, the result at TP and at
-  SL, reward to risk, an approximate liquidation price, a warning when
+- The form's Plan section has **TP retrace line, %** (optional): the retrace
+  line is created with the position, that many percent of price from the
+  fill price on the profit side (B.4.10, `tpRetracePct`). Blank or 0 creates
+  none; a line can still be added by hand on the open position (B.5.7).
+- The form's inputs are grouped under Entry, Account and size, and Plan; each
+  explanation is behind a "?" beside its field or heading.
+- The form shows, before entry: position size, fees, the result at TP, at the
+  TP retrace line (with its price) and at SL, reward to risk, an approximate liquidation price, a warning when
   `stopLossUSDT` or `stopLossPercent` would close the trade before the SL
   line, the engine's dry-run answer (fill price, margin locked, averaging
   reserve, spendable before → after, averaging start level), and — once
@@ -1327,7 +1353,10 @@ opens a position that is already past its own exit.
 **Saved on the server.** An armed entry is stored in
 `prod/pending-entries.json` with everything needed to open it: account, side,
 margin, leverage, trigger, window, plan, the next-volatility-point option,
-and the position's Trading config (B.5.4). It waits with the browser closed
+the TP retrace line percent (`tpRetracePct`, measured from the fill price when
+it opens; drawn on the armed drawing from the entry price), and the
+position's Trading config (B.5.4). With a percent, the line must stay short of
+the take profit wherever in the trigger area the entry fills. It waits with the browser closed
 and across restarts.
 
 **Checked once a minute**, by the manual-trading loop (the same loop as the
@@ -1408,8 +1437,11 @@ follow the label:
   to be passed and solid once armed, labelled with its price, percent, the
   USDT result of closing there, and its state. The details dialog shows it
   with the time it was armed.
-- **Edit** opens the rules editor (B.5.8): averaging, the exit rules and the
-  next-volatility-point exit, with the same editors as the entry form.
+- **Edit** opens the edit form (B.5.8): the entry form cut down to what can
+  still change on an open position. Its Plan section holds the take profit,
+  TP retrace line, stop loss and timeout as typed values and the
+  next-volatility-point exit; below it are averaging and the exit rules, with
+  the same editors as the entry form.
 - **Close** asks for confirmation, then closes the whole position at market
   through the engine's forced exit.
 
@@ -1427,7 +1459,26 @@ TC: `PROD:MANUAL_POSITION_PLAN_EDIT`
 
 ### B.5.8 Changing the rules of an open position
 
-The rules editor on `/live` replaces an open position's Trading config
+The edit form on `/live` is built from the entry form's parts (B.5.5): a
+read-only line for the position (account, margin × leverage, average entry,
+PnL), the Plan section, the rules editor, and a card showing what the
+position runs under after saving (the result at TP, at the TP retrace line
+and at SL from the average entry, the exit rules switched on, the waiting
+averaging steps and the reserve change). Only what changed is sent:
+
+- **Plan.** A changed take profit, TP retrace line (here a price), stop loss
+  or timeout (hours from now) is saved with `POST /api/system/manual/plan`
+  (B.5.7), whole: a cleared field removes its level, and a field left as it
+  was keeps the saved value exactly, so an unmoved retrace line stays armed.
+  A level that would close the position at the current price is shown as the
+  reason and Save is disabled.
+- **Rules.** A changed rule or next-volatility-point switch is saved with
+  `POST /api/system/manual/rules`, after the plan. When the plan is refused,
+  the rules are not sent.
+- With nothing changed, Save is disabled, so opening the form never gives a
+  position that follows the account's Trading settings its own copy.
+
+The rules part replaces an open position's Trading config
 (`position.trading`) and switches its "close on the next volatility point"
 exit. `POST /api/system/manual/rules` applies it inside the engine's
 serialized manual pass and persists the position. It sends no order.

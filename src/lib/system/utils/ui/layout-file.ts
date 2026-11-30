@@ -50,6 +50,8 @@ export interface StoredEntry {
   a?: string;
   /** 1 when "Close on the next volatility point" was ticked. */
   vp?: 1;
+  /** TP retrace line last used, percent of price from the fill price; absent for none. */
+  rp?: number;
   /** Margin (USDT) and leverage last used, per account slug. */
   s?: Record<string, { m: number; l: number }>;
 }
@@ -120,6 +122,7 @@ function normalizeEntry(raw: unknown): StoredEntry | undefined {
   const entry: StoredEntry = {
     ...(typeof item.a === "string" && SLUG.test(item.a) ? { a: item.a } : {}),
     ...(item.vp === 1 ? { vp: 1 as const } : {}),
+    ...(typeof item.rp === "number" && item.rp > 0 && item.rp < 100 ? { rp: item.rp } : {}),
     ...(Object.keys(sizes).length > 0 ? { s: sizes } : {}),
   };
   return Object.keys(entry).length > 0 ? entry : undefined;

@@ -146,7 +146,13 @@ async function executeDecision(
       leg.feature ??
       features.prune.forPosition(context.state.features, leg.symbol);
     // BOTH:STRATEGY_PLAN_EXIT — the strategy's exit levels ride along.
-    const plan = planExit.normalize(leg.plan);
+    // BOTH:PLAN_TP_RETRACE_PCT — a retrace-line percent becomes a price here,
+    // measured from the real fill price.
+    const plan = planExit.atEntry({
+      direction: position.direction,
+      entry: position.exposure.averageEntryPrice,
+      plan: leg.plan,
+    });
     if (logic !== undefined || feature !== undefined || plan !== undefined) {
       position.strategy = {
         ...position.strategy,

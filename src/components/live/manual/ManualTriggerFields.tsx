@@ -1,8 +1,12 @@
 "use client";
 
-import { Box, TextField, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
+import { Box, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
 
+import SettingsInfoField from "@/components/settings/Components/SettingsInfoField";
 import type { PositionDirection } from "@/lib/system/trading/types";
+
+import { AlertTitle } from "../alerts/AlertHelp";
+import ManualModeChip from "./ManualModeChip";
 
 /** When the position opens: right away, or later at the drawn price. */
 export type ManualEntryWhen = "now" | "armed";
@@ -17,6 +21,12 @@ export interface ManualTriggerForm {
 }
 
 const NUMBER_PROPS = { htmlInput: { inputMode: "decimal" as const } };
+
+const WHEN_INFO: Record<ManualEntryWhen, string> = {
+  armed:
+    "Saved on the server, so it waits with the browser closed. It opens once, as a market order, when the once-a-minute check finds the price inside the trigger area during the window — the box you drew. If the window ends first, the entry expires. When it triggers, the engine checks balance, the open-position limit, the daily PnL stop and Black Swan; if it refuses, you get a message with the reason.",
+  now: "A market order at the current price, right away. The engine recalculates price, quantity, fees and reserve at execution.",
+};
 
 /** UTC, matching the chart's time axis. */
 function time(ms: number): string {
@@ -35,6 +45,7 @@ export default function ManualTriggerFields({
   band,
   window,
   decimals,
+  isLive,
   onWhenChange,
   onChange,
 }: {
@@ -46,19 +57,38 @@ export default function ManualTriggerFields({
   /** Entry window from the drawing, ms. */
   window: { from: number; to: number };
   decimals: number;
+  /** The engine's mode, shown beside the heading. */
+  isLive: boolean;
   onWhenChange: (when: ManualEntryWhen) => void;
   onChange: (patch: Partial<ManualTriggerForm>) => void;
 }) {
   const text = (key: keyof ManualTriggerForm) => ({
+    fullWidth: true,
     onChange: (event: { target: { value: string } }) => onChange({ [key]: event.target.value }),
     size: "small" as const,
     slotProps: NUMBER_PROPS,
     value: trigger[key],
   });
   const long = direction === "LONG";
+  const side = long ? "long" : "short";
+  const armed = when === "armed";
+  const mode = isLive ? "live" : "sandbox";
+  const modeInfo = `${
+    isLive
+      ? "Live: this places a real order on the exchange with the selected account."
+      : "Sandbox: a simulated position. No order is sent and no money moves."
+  } The form always follows the engine's mode.${
+    armed ? ` An armed entry only ever opens in ${mode}: if the engine switches mode first, it is cancelled.` : ""
+  }`;
 
   return (
     <Box sx={{ display: "grid", gap: 1.5 }}>
+      <Box sx={{ alignItems: "center", display: "flex", justifyContent: "space-between" }}>
+        <AlertTitle info={WHEN_INFO[when]} variant="overline">
+          Entry
+        </AlertTitle>
+        <ManualModeChip info={modeInfo} isLive={isLive} />
+      </Box>
       <ToggleButtonGroup
         exclusive
         fullWidth
@@ -66,32 +96,33 @@ export default function ManualTriggerFields({
         size="small"
         value={when}
       >
-        <ToggleButton value="now">Enter now, at the market price</ToggleButton>
-        <ToggleButton value="armed">Arm: enter later, at my price</ToggleButton>
+        <ToggleButton value="now">Enter now</ToggleButton>
+        <ToggleButton value="armed">Arm at my price</ToggleButton>
       </ToggleButtonGroup>
 
-      {when === "armed" && (
+      {armed && (
         <>
-          <Box sx={{ display: "grid", gap: 1.5, gridTemplateColumns: "1fr 1fr 1fr" }}>
-            <TextField {...text("entry")} label="Entry price" />
-            <TextField
-              {...text("favorPct")}
-              label="Profit side, %"
-              title={`How far ${long ? "above" : "below"} the entry price the price may be and still trigger`}
+          <Box sx={{ display: "grid", gap: 1.5, gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))" }}>
+            <SettingsInfoField
+              {...text("entry")}
+              info="The price you want to enter at, from your drawing. The trigger area is set around it by the two tolerances."
+              label="Entry price"
             />
-            <TextField
+            <SettingsInfoField
+              {...text("favorPct")}
+              info={`How far ${long ? "above" : "below"} the entry price the price may be and still trigger: the side where a ${side} is already in profit. The price is checked once a minute, so a wider area is less likely to be missed.`}
+              label="Profit side, %"
+            />
+            <SettingsInfoField
               {...text("adversePct")}
+              info={`How far ${long ? "below" : "above"} the entry price the price may be and still trigger: the side where a ${side} starts at a loss. The price is checked once a minute, so a wider area is less likely to be missed.`}
               label="Adverse side, %"
-              title={`How far ${long ? "below" : "above"} the entry price the price may be and still trigger`}
             />
           </Box>
-          <Typography color="text.secondary" variant="caption">
+          <Typography color="text.secondary" sx={{ fontVariantNumeric: "tabular-nums", mt: -0.5 }} variant="caption">
             {band
-              ? `Opens when the price is between ${band.low.toFixed(decimals)} and ${band.high.toFixed(decimals)}, from ${time(window.from)} until ${time(window.to)} UTC — the box you drew. `
-              : "Fill in the entry price and the two tolerances. "}
-            For a {long ? "long" : "short"}, the profit side is {long ? "above" : "below"} the entry price and the adverse
-            side is {long ? "below" : "above"} it. The price is checked once a minute, so a wider area is less likely to be
-            missed; if the window ends first, the entry expires.
+              ? `Triggers at ${band.low.toFixed(decimals)} – ${band.high.toFixed(decimals)} · ${time(window.from)} → ${time(window.to)} UTC`
+              : "Fill in the entry price and both tolerances."}
           </Typography>
         </>
       )}

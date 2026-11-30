@@ -50,6 +50,7 @@ export default async function handler(
         symbol: String(body.symbol ?? "").trim().toUpperCase().replace(/_?USDT$/, ""),
         to: finite(body.to) ?? 0,
         tp: finite(plan.tp),
+        tpRetracePct: finite(plan.tpRetracePct),
         // Without a config the position runs on its plan alone.
         trading: body.trading
           ? runtimeAccounts.trading.migrate(body.trading)

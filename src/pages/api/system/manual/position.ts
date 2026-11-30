@@ -15,11 +15,16 @@ function finite(value: unknown): number | undefined {
   return typeof parsed === "number" && Number.isFinite(parsed) ? parsed : undefined;
 }
 
-/** TP price, SL price and timeout from the request; unusable levels are dropped. */
+/** TP price, SL price, timeout and retrace-line percent from the request; unusable levels are dropped. */
 function readPlan(raw: unknown): PositionPlan | undefined {
   if (!raw || typeof raw !== "object") return undefined;
   const input = raw as Record<string, unknown>;
-  return { exp: finite(input.exp), sl: finite(input.sl), tp: finite(input.tp) };
+  return {
+    exp: finite(input.exp),
+    sl: finite(input.sl),
+    tp: finite(input.tp),
+    tpRetracePct: finite(input.tpRetracePct),
+  };
 }
 
 /**

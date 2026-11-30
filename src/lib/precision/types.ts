@@ -310,7 +310,8 @@ export interface RuntimeEntryDecision {
   strategy?: unknown;
   /**
    * Strategy-defined exit levels (TP price, SL price, timeout) copied onto
-   * `position.strategy.plan` at commit; invalid levels are dropped there.
+   * `position.strategy.plan` at commit; invalid levels are dropped there,
+   * and `tpRetracePct` becomes a retrace line measured from the fill price.
    */
   plan?: PositionPlan;
   /**

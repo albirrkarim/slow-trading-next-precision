@@ -1,6 +1,6 @@
 "use client";
 
-import { Alert, Box, Button, CircularProgress, Typography } from "@mui/material";
+import { Alert, Box, Button, CircularProgress } from "@mui/material";
 import { useMemo, useState } from "react";
 
 import layoutStore from "@/components/charts/layout-store";
@@ -102,6 +102,7 @@ export default function ManualPositionDialog({
     sl: plan.sl.toFixed(decimals),
     timeoutHours: plan.end > openedAt ? ((plan.end - openedAt) / HOUR_MS).toFixed(1) : "",
     tp: plan.tp[0].toFixed(decimals),
+    retrace: remembered?.rp ? String(remembered.rp) : "",
     ...sizeFor(firstAccount),
   }));
   // BOTH:MANUAL_POSITION_PLAN_ONLY — averaging and every exit rule start off.
@@ -140,6 +141,7 @@ export default function ManualPositionDialog({
   const margin = positive(form.margin);
   const leverage = positive(form.leverage);
   const timeoutHours = positive(form.timeoutHours);
+  const tpRetracePct = positive(form.retrace);
   const draft = useMemo<ManualPositionDraft | null>(() => {
     if (!account || !margin || !leverage) return null;
     return {
@@ -153,11 +155,12 @@ export default function ManualPositionDialog({
         exp: timeoutHours ? Math.floor(openedAt / 60_000) * 60_000 + timeoutHours * HOUR_MS : undefined,
         sl: positive(form.sl),
         tp: positive(form.tp),
+        tpRetracePct,
       },
       symbol,
       trading,
     };
-  }, [account, form.direction, form.exitOnNextVPoint, form.notes, form.sl, form.tp, leverage, margin, openedAt, symbol, timeoutHours, trading]);
+  }, [account, form.direction, form.exitOnNextVPoint, form.notes, form.sl, form.tp, leverage, margin, openedAt, symbol, timeoutHours, tpRetracePct, trading]);
   const armed = when === "armed";
   // The engine is only asked about an entry that would open now.
   const dryRun = useManualDryRun(armed ? null : draft);
@@ -183,6 +186,7 @@ export default function ManualPositionDialog({
     marginUsdt: margin ?? 0,
     sl: positive(form.sl),
     tp: positive(form.tp),
+    tpRetracePct,
     trading,
   });
   const rulesAdded =
@@ -190,7 +194,7 @@ export default function ManualPositionDialog({
   const noStop =
     !positive(form.sl) && !(Number(trading.stopLossUSDT) > 0) && !(Number(trading.stopLossPercent) > 0);
 
-  /** Remembers this entry's account, size and vPoint exit for the next one. */
+  /** Remembers this entry's account, size, vPoint exit and retrace-line percent for the next one. */
   const remember = () => {
     if (!draft) return;
     const previous = layoutStore.snapshot().entry;
@@ -198,6 +202,7 @@ export default function ManualPositionDialog({
       a: draft.account,
       s: { ...previous?.s, [draft.account]: { l: draft.leverage, m: draft.marginUsdt } },
       ...(draft.exitOnNextVPoint ? { vp: 1 as const } : {}),
+      ...(draft.plan.tpRetracePct ? { rp: draft.plan.tpRetracePct } : {}),
     });
   };
 
@@ -255,18 +260,14 @@ export default function ManualPositionDialog({
   return (
     <DialogBlur maxWidth="lg" onClose={onClose} open title={`Open a manual ${symbol} position`}>
       <Box sx={{ display: "grid", gap: 2, p: 2 }}>
-        <Alert severity={isLive ? "warning" : "info"}>
-          {isLive
-            ? "LIVE — this places a real order on the exchange with the selected account."
-            : "Sandbox — a simulated position. No order is sent and no money moves."}
-          {armed && ` An armed entry only ever opens in ${isLive ? "live" : "sandbox"}: if the engine switches mode first, it is cancelled.`}
-        </Alert>
+        {isLive && <Alert severity="warning">LIVE — this places a real order on the exchange with the selected account.</Alert>}
         <Box sx={{ alignItems: "start", display: "grid", gap: 3, gridTemplateColumns: { md: "minmax(0, 1fr) minmax(0, 1fr)", xs: "1fr" } }}>
-          <Box sx={{ display: "grid", gap: 2 }}>
+          <Box sx={{ display: "grid", gap: 2.5 }}>
             <ManualTriggerFields
               band={band}
               decimals={decimals}
               direction={form.direction}
+              isLive={isLive}
               onChange={(patch) => {
                 changeMode();
                 setTrigger((current) => ({ ...current, ...patch }));
@@ -297,13 +298,14 @@ export default function ManualPositionDialog({
               decimals={decimals}
               estimate={estimate}
               outcome={dryRun.outcome}
-            />
-            {noStop && (
-              <Alert severity="warning">
-                No stop loss: without a stop loss price or a stop loss rule, nothing closes this trade on a loss
-                {timeoutHours || form.exitOnNextVPoint ? " except its timeout or the next volatility point" : " except liquidation"}.
-              </Alert>
-            )}
+            >
+              {noStop && (
+                <Alert severity="warning">
+                  No stop loss: nothing closes a losing trade
+                  {timeoutHours || form.exitOnNextVPoint ? " except its timeout or the next volatility point" : " except liquidation"}.
+                </Alert>
+              )}
+            </ManualTradeSummary>
             {account && margin && leverage && rulesAdded && (
               <TradingLivePreview
                 config={{ ...state.config, ...trading, exactLeverage: leverage, maxEntryMargin: margin, maxEntryMarginPct: 0 }}
@@ -314,11 +316,6 @@ export default function ManualPositionDialog({
         </Box>
         {failure && <Alert severity="error">{failure}</Alert>}
         <Box sx={{ alignItems: "center", display: "flex", gap: 1, justifyContent: "flex-end" }}>
-          <Typography color="text.secondary" sx={{ flex: 1 }} variant="caption">
-            {armed
-              ? "Saved on the server, so it waits with the browser closed. It opens once, as a market order, when the once-a-minute check finds the price inside the trigger area during the window."
-              : "Market order at the current price. The engine recalculates price, quantity, fees and reserve at execution."}
-          </Typography>
           <Button disabled={submitting} onClick={onClose}>
             Cancel
           </Button>

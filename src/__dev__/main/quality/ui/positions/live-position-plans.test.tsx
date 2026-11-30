@@ -160,13 +160,15 @@ describe("position drawings on /live", () => {
     expect(onChanged).toHaveBeenCalledTimes(1);
     expect(hook.result.current.active).toBeUndefined();
 
-    // The pencil opens the rules editor; saving sends the config and the volatility-point switch.
+    // The pencil opens the edit form; saving rules alone sends the config and the volatility-point switch.
     act(() => void hook.result.current.act(hook.result.current.plans[0], "edit"));
     expect(hook.result.current.active?.mode.kind).toBe("rules");
     expect(hook.result.current.plans[0].locked).toBe(true);
-    post.mockResolvedValueOnce({ data: {} });
+    post.mockReset();
+    post.mockResolvedValue({ data: {} });
     const trading = { enableWatchLogic: true, notes: "", stopLossUSDT: 5, takeProfitPercent: 0 };
-    await act(() => hook.result.current.saveRules(trading, true));
+    await act(() => hook.result.current.saveEdit({ rules: { exitOnNextVPoint: true, trading } }));
+    expect(post).toHaveBeenCalledTimes(1);
     expect(post).toHaveBeenLastCalledWith(endpoints.system.manual.rules, {
       account: "1",
       direction: "SHORT",
@@ -175,6 +177,26 @@ describe("position drawings on /live", () => {
       trading,
     });
     expect(hook.result.current.active).toBeUndefined();
+
+    // A changed plan is saved first, whole; a level left out is sent as null.
+    const target = { account: "1", direction: "SHORT", symbol: "SOL" };
+    act(() => void hook.result.current.act(hook.result.current.plans[0], "edit"));
+    post.mockClear();
+    await act(() => hook.result.current.saveEdit({ plan: { tp: 68, tpRetracePrice: 69 }, rules: { exitOnNextVPoint: false, trading } }));
+    expect(post.mock.calls).toEqual([
+      [endpoints.system.manual.plan, { ...target, plan: { exp: null, sl: null, tp: 68, tpRetracePrice: 69 } }],
+      [endpoints.system.manual.rules, { ...target, exitOnNextVPoint: false, trading }],
+    ]);
+
+    // A refused plan keeps the form open with the reason, and the rules are not sent.
+    act(() => void hook.result.current.act(hook.result.current.plans[0], "edit"));
+    post.mockReset();
+    post.mockRejectedValueOnce({ response: { data: { error: "Take profit 71 must be below the current price 69.5." } } });
+    await act(() => hook.result.current.saveEdit({ plan: { tp: 71 }, rules: { exitOnNextVPoint: false, trading } }));
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(hook.result.current.error).toBe("Take profit 71 must be below the current price 69.5.");
+    expect(hook.result.current.active?.mode.kind).toBe("rules");
+    act(() => hook.result.current.cancel());
 
     // A click on a drawing that is not a position is left to the caller.
     expect(hook.result.current.act({ ...hook.result.current.plans[0], id: "pending:x" }, "close")).toBe(false);

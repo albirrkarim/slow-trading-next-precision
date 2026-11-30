@@ -7,7 +7,7 @@ import { endpoints } from "@/components/endpoints";
 import type { RuntimeDashboardState } from "@/lib/system/dashboard";
 import type { RuntimeAccountTradingConfig } from "@/lib/system/runtime";
 import planExit from "@/lib/system/trading/plan-exit";
-import type { RuntimeHistoryPosition } from "@/lib/system/trading/types";
+import type { PositionPlan, RuntimeHistoryPosition } from "@/lib/system/trading/types";
 import manualTrade from "@/lib/system/utils/ui/manual-trade";
 import tradePlan, { type TradePlan, type TradePlanAction } from "@/lib/system/utils/ui/trade-plan";
 
@@ -16,11 +16,20 @@ const HOUR_MS = 3_600_000;
 const NEW_LEVEL_PCT = 1;
 const NEW_TIMEOUT_MS = 4 * HOUR_MS;
 
+/**
+ * What the edit form changes on an open position. Only the part that changed
+ * is given: the whole plan (a level left out is removed), the rules, or both.
+ */
+export interface PositionEdit {
+  plan?: Pick<PositionPlan, "tp" | "sl" | "exp" | "tpRetracePrice">;
+  rules?: { trading: RuntimeAccountTradingConfig; exitOnNextVPoint: boolean };
+}
+
 /** What the operator is doing to one position from its drawing. */
 type Mode =
   /** Dragging the plan's TP, SL and timeout on the chart. */
   | { kind: "drag"; id: string; draft: TradePlan }
-  /** Editing averaging and the exit rules in the rules dialog. */
+  /** Editing the plan, averaging and the exit rules in the edit form. */
   | { kind: "rules"; id: string }
   | { kind: "close"; id: string }
   | { kind: "info"; id: string };
@@ -52,8 +61,11 @@ export interface PositionPlansApi {
    */
   add: (level: "tp" | "sl" | "end" | "retrace") => void;
   save: () => Promise<void>;
-  /** Saves the position's own Trading config and its next-volatility-point exit. */
-  saveRules: (trading: RuntimeAccountTradingConfig, exitOnNextVPoint: boolean) => Promise<void>;
+  /**
+   * Saves the edit form: the plan first, then the position's own Trading
+   * config with its next-volatility-point exit, each only when given.
+   */
+  saveEdit: (edit: PositionEdit) => Promise<void>;
   close: () => Promise<void>;
   cancel: () => void;
 }
@@ -261,19 +273,24 @@ export function usePositionPlans({
     );
   };
 
-  const saveRules = async (trading: RuntimeAccountTradingConfig, exitOnNextVPoint: boolean) => {
-    if (!position) return;
-    await send(
-      () =>
-        axios.post(endpoints.system.manual.rules, {
-          account: position.account,
-          direction: position.direction,
-          exitOnNextVPoint,
-          symbol: position.symbol,
-          trading,
-        }),
-      "Could not change the rules.",
-    );
+  const saveEdit = async ({ plan, rules }: PositionEdit) => {
+    if (!position || (!plan && !rules)) return;
+    const target = { account: position.account, direction: position.direction, symbol: position.symbol };
+    await send(async () => {
+      if (plan) {
+        await axios.post(endpoints.system.manual.plan, {
+          ...target,
+          plan: {
+            exp: plan.exp ?? null,
+            sl: plan.sl ?? null,
+            tp: plan.tp ?? null,
+            tpRetracePrice: plan.tpRetracePrice ?? null,
+          },
+        });
+      }
+      // A refused plan stops here, so the rules are not saved without it.
+      if (rules) await axios.post(endpoints.system.manual.rules, { ...target, ...rules });
+    }, "Could not save the changes.");
   };
 
   const close = async () => {
@@ -304,6 +321,6 @@ export function usePositionPlans({
     error,
     plans,
     save,
-    saveRules,
+    saveEdit,
   };
 }

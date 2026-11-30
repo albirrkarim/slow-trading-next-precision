@@ -34,7 +34,7 @@ JSON with four sections:
   "grid": { "c": 2, "r": 2, "p": [{ "s": "SOL", "m": "FUTURES", "i": "5m", "ax": 1 }] },
   "ind": { "v": 1, "lb": 0, "p": {}, "w": [], "t": [], "m": [] },
   "draw": { "SOL": { "plans": [], "measures": [] } },
-  "entry": { "a": "2", "vp": 1, "s": { "2": { "m": 15, "l": 5 } } } }
+  "entry": { "a": "2", "vp": 1, "rp": 2, "s": { "2": { "m": 15, "l": 5 } } } }
 ```
 
 - `grid`: the `/live` grid, columns `c` and rows `r` (at most 5 × 4), and
@@ -55,7 +55,8 @@ JSON with four sections:
   measurements are kept per coin.
 - `entry`: the `/live` entry form's last used choices, saved after a
   successful Open or Arm: the account `a`, `vp: 1` when "Close on the next
-  volatility point" was ticked, and per account slug the margin `m` (USDT)
+  volatility point" was ticked, `rp` for the TP retrace line percent when one
+  was given, and per account slug the margin `m` (USDT)
   and leverage `l` (1–125) used last. The form opens on that account with
   its last size; switching to another account brings that account's last
   size, or its usual one from its Trading settings if it has none. It is

@@ -57,14 +57,14 @@ describe("chart layout file", () => {
     expect(layoutFile.apply(base, { grid: { p: [] } }).grid).toEqual(GRID);
   });
 
-  it("keeps the entry form's last account, sizes per account and vPoint exit", () => {
+  it("keeps the entry form's last account, sizes per account, vPoint exit and retrace-line percent", () => {
     // PROD:MANUAL_ENTRY_PREFERENCES
-    const entry = { a: "2", vp: 1, s: { "2": { m: 15, l: 5 }, "1": { m: 10, l: 3 } } };
+    const entry = { a: "2", vp: 1, rp: 2, s: { "2": { m: 15, l: 5 }, "1": { m: 10, l: 3 } } };
     const file = layoutFile.normalize({ entry });
     expect(file.entry).toEqual(entry);
     // Unusable sizes and slugs are dropped; nothing usable leaves no section.
     expect(
-      layoutFile.entry.normalize({ a: "bad slug!", vp: true, s: { "2": { m: 0, l: 5 }, "3": { m: 5, l: 200 }, "4": { m: 8, l: 2 } } }),
+      layoutFile.entry.normalize({ a: "bad slug!", rp: 100, vp: true, s: { "2": { m: 0, l: 5 }, "3": { m: 5, l: 200 }, "4": { m: 8, l: 2 } } }),
     ).toEqual({ s: { "4": { m: 8, l: 2 } } });
     expect(layoutFile.normalize({ entry: { a: "" } }).entry).toBeUndefined();
     // A change replaces the section whole and leaves the others.

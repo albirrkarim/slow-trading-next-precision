@@ -33,7 +33,7 @@ import LivePendingEntries from "./manual/LivePendingEntries";
 import ManualPositionDialog from "./manual/ManualPositionDialog";
 import PositionDetailsDialog from "./manual/PositionDetailsDialog";
 import PositionPlanPanel from "./manual/PositionPlanPanel";
-import PositionRulesDialog from "./manual/PositionRulesDialog";
+import PositionEditDialog from "./manual/PositionEditDialog";
 import { usePositionPlans } from "./manual/usePositionPlans";
 import type { PendingEntriesApi } from "./manual/usePendingEntries";
 import TradePlanPanel from "./TradePlanPanel";
@@ -276,7 +276,7 @@ export default function LiveChart({
       setNotice(error);
       return;
     }
-    const { band: _band, locked: _locked, tag: _tag, ...drawing } = tradePlan.fromPending({
+    const { band: _band, locked: _locked, retrace: _retrace, tag: _tag, ...drawing } = tradePlan.fromPending({
       ...entry,
       band: pendingEntry.band(entry),
     });
@@ -462,16 +462,18 @@ export default function LiveChart({
         />
       )}
       {positionPlans.active?.mode.kind === "rules" && activeAccount && (
-        <PositionRulesDialog
+        <PositionEditDialog
           accountName={positionPlans.active.accountName}
           accountTrading={activeAccount.trading}
           busy={positionPlans.busy}
+          decimals={priceDecimals}
           error={positionPlans.error}
           isLive={dashboard.state?.activeMode === "live"}
           key={positionPlans.active.mode.id}
+          mark={lastCandle?.close}
           movePct={engineMovePct}
           onClose={positionPlans.cancel}
-          onSave={(trading, exitOnNextVPoint) => void positionPlans.saveRules(trading, exitOnNextVPoint)}
+          onSave={(edit) => void positionPlans.saveEdit(edit)}
           position={positionPlans.active.position}
           spendableUsdt={
             dashboard.state?.accountSummaries.find((summary) => summary.slug === activeAccount.slug)?.balances

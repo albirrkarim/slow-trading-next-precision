@@ -26,8 +26,39 @@ function normalize(plan: PositionPlan | undefined): PositionPlan | undefined {
   if (usable(plan.tpRetracePrice)) {
     next.tpRetracePrice = plan.tpRetracePrice;
     if (usable(plan.tpRetraceArmedAt)) next.tpRetraceArmedAt = plan.tpRetraceArmedAt;
+  } else if (usable(plan.tpRetracePct) && plan.tpRetracePct < 100) {
+    next.tpRetracePct = plan.tpRetracePct;
   }
   return Object.keys(next).length ? next : undefined;
+}
+
+/** Price `pct` percent from `entry` on the profit side: above it for LONG, below it for SHORT. */
+function retraceLine(direction: PositionDirection, entry: number, pct: number): number {
+  const line = entry * (1 + ((direction === "SHORT" ? -1 : 1) * pct) / 100);
+  return Number(line.toPrecision(8));
+}
+
+/**
+ * BOTH:PLAN_TP_RETRACE_PCT — the plan a position starts with: the entry
+ * decision's plan with `tpRetracePct` turned into a retrace line that many
+ * percent from the fill price on the profit side. The percent itself is
+ * never stored; the line then waits to be passed like one set by hand.
+ */
+function atEntry({
+  plan,
+  direction,
+  entry,
+}: {
+  plan: PositionPlan | undefined;
+  direction: PositionDirection;
+  /** The position's fill price. */
+  entry: number;
+}): PositionPlan | undefined {
+  const levels = normalize(plan);
+  if (!levels || levels.tpRetracePct === undefined) return levels;
+  const { tpRetracePct, ...rest } = levels;
+  if (!(entry > 0)) return Object.keys(rest).length ? rest : undefined;
+  return { ...rest, tpRetracePrice: retraceLine(direction, entry, tpRetracePct) };
 }
 
 /**
@@ -106,7 +137,8 @@ function evaluate({
 /**
  * Why a plan cannot be set at `price` right now, or undefined when it can:
  * a take profit or stop loss on the wrong side of the price would close the
- * position on the next pass, and so would a timeout that has passed.
+ * position on the next pass, and so would a timeout that has passed. An
+ * entry's retrace-line percent must leave the line short of the take profit.
  */
 function invalidReason({
   plan,
@@ -121,6 +153,15 @@ function invalidReason({
 }): string | undefined {
   const levels = normalize(plan);
   const up = direction !== "SHORT";
+  // 0 means no automatic line.
+  const pct = plan?.tpRetracePct || undefined;
+  if (pct !== undefined && plan?.tpRetracePrice === undefined) {
+    if (!(pct > 0 && pct < 100)) return "The TP retrace line percent must be above 0 and below 100.";
+    const line = retraceLine(direction, price, pct);
+    if (levels?.tp !== undefined && (up ? line >= levels.tp : line <= levels.tp)) {
+      return `A TP retrace line ${pct}% from the entry (about ${line}) would sit at or beyond the take profit ${levels.tp}: the take profit would always close first.`;
+    }
+  }
   if (levels?.tp !== undefined && (up ? levels.tp <= price : levels.tp >= price)) {
     return `Take profit ${levels.tp} must be ${up ? "above" : "below"} the current price ${price}.`;
   }
@@ -133,6 +174,6 @@ function invalidReason({
   return undefined;
 }
 
-const planExit = { arm, evaluate, invalidReason, normalize } as const;
+const planExit = { arm, atEntry, evaluate, invalidReason, normalize, retraceLine } as const;
 
 export default planExit;
