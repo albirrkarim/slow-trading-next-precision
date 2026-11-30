@@ -173,6 +173,8 @@ export default function CurrencyChart({ data, markers, activePosition, aimPositi
             chart.timeScale().unsubscribeVisibleLogicalRangeChange(handleRangeChange);
             chart.unsubscribeCrosshairMove(handleCrosshairMove);
             chart.remove();
+            // Later cleanups (overlay hooks) see the chart is gone and leave it alone.
+            if (chartRef.current === chart) chartRef.current = null;
             seriesRef.current = null;
             volumeSeriesRef.current = null;
             markersPrimitiveRef.current = null;

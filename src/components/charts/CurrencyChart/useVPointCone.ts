@@ -129,7 +129,11 @@ export function useVPointCone({ chartRef, cone }: { chartRef: { current: IChartA
       // The chart may already be gone on unmount: reading the ref now is the point.
       // eslint-disable-next-line react-hooks/exhaustive-deps
       if (chartRef.current !== chart) return;
-      for (const item of Object.values(series)) chart.removeSeries(item);
+      try {
+        for (const item of Object.values(series)) chart.removeSeries(item);
+      } catch {
+        // The chart was destroyed first: its series went with it.
+      }
     };
     // New colours rebuild the series; the cone's key carries them, so the data follows.
   }, [chartRef, down, enabled, up]);
