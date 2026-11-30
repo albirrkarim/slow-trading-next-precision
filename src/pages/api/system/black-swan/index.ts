@@ -13,7 +13,8 @@ export default async function handler(
   }
 
   try {
-    if (req.body?.action !== "acknowledge-recovery") {
+    const action = req.body?.action;
+    if (action !== "acknowledge-recovery" && action !== "reset-normal") {
       res.status(400).json({ error: "Unknown Black Swan action" });
       return;
     }
@@ -22,6 +23,34 @@ export default async function handler(
     const current = blackSwan.state.normalize(
       (await runtimeStorage.status.load(catalog.mode)).blackSwan,
     );
+
+    // PROD:BLACK_SWAN_MANUAL_RESET — back to NORMAL now, recorded on the timeline.
+    if (action === "reset-normal") {
+      if (current.status === "NORMAL") {
+        throw new Error("Black Swan protection is already NORMAL.");
+      }
+      const t = Date.now();
+      const next = blackSwan.state.resetToNormal(current, t);
+      const state = (
+        await runtimeStorage.status.update(catalog.mode, (status) => {
+          status.blackSwan = next;
+          const timeline = status.blackSwanTimeline;
+          if (timeline && t >= timeline.endTime) {
+            const last = timeline.segments.at(-1);
+            timeline.segments.push({
+              t,
+              status: "NORMAL",
+              reason: "MANUAL_RESET",
+              enabled: last?.enabled ?? timeline.enabled,
+            });
+            timeline.endTime = t;
+          }
+        })
+      ).blackSwan;
+      res.status(200).json({ state });
+      return;
+    }
+
     if (current.status !== "RECOVERY") {
       throw new Error("Black Swan protection is not in RECOVERY.");
     }

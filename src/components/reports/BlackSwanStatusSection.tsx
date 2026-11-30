@@ -3,6 +3,7 @@
 import AccessTimeOutlinedIcon from "@mui/icons-material/AccessTimeOutlined";
 import ShieldOutlinedIcon from "@mui/icons-material/ShieldOutlined";
 import {
+  Alert,
   Box,
   Button,
   Chip,
@@ -13,6 +14,7 @@ import axios from "axios";
 import { useEffect, useState } from "react";
 
 import { endpoints } from "@/components/endpoints";
+import ButtonDialog from "@/components/ui/ButtonDialog";
 import HeaderMetrics from "@/components/ui/HeaderMetrics";
 
 import blackSwanModel, {type BlackSwanReason, type BlackSwanStatus} from "@/lib/system/trading/black-swan";
@@ -38,6 +40,8 @@ const REASON_EXPLANATIONS: Record<BlackSwanReason, string> = {
     "The trigger has cleared, but new entries and averaging remain blocked during the recovery cooldown.",
   MANUAL_ACK_REQUIRED:
     "Market conditions are healthy and the cooldown is complete. Live trading remains blocked until recovery is acknowledged.",
+  MANUAL_RESET:
+    "You set protection back to normal by hand. The sentinel keeps checking BTC every minute and protects again if a threshold is crossed.",
 };
 
 function statusColor(status: BlackSwanStatus): StatusColor {
@@ -131,6 +135,76 @@ function Evidence({ state }: { state: RuntimeDashboardState }) {
   );
 }
 
+/** "Resume trading": sets protection back to NORMAL now, after a confirmation. */
+function ResumeTradingButton({
+  status,
+  mode,
+  onDone,
+}: {
+  status: BlackSwanStatus;
+  mode: string;
+  onDone: () => Promise<void>;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function reset(close: () => void) {
+    setBusy(true);
+    setError(null);
+    try {
+      // PROD:BLACK_SWAN_MANUAL_RESET
+      await axios.post(endpoints.system.blackSwan.state, { action: "reset-normal" });
+      await onDone();
+      close();
+    } catch (cause) {
+      setError(axios.isAxiosError(cause) ? (cause.response?.data?.error ?? cause.message) : "Reset failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    // Clicks inside the dialog must not fold the section header.
+    <Box onClick={(event) => event.stopPropagation()}>
+      <ButtonDialog
+        customButton={(open) => (
+          <Button color="success" onClick={open} size="small" variant="outlined">
+            Resume trading
+          </Button>
+        )}
+        title="Resume trading"
+        titleLong="Set Black Swan protection back to NORMAL?"
+      >
+        {(close) => (
+          <Stack gap={1.5} sx={{ p: 1 }}>
+            <Typography variant="body2">
+              Protection is {status} in {mode.toUpperCase()}. Setting it to NORMAL lets new entries and averaging run
+              again right away, without waiting for the recovery cooldown
+              {mode === "live" ? " or the manual acknowledgement" : ""}.
+            </Typography>
+            <Typography color="text.secondary" variant="body2">
+              The sentinel keeps checking BTC every minute. If a warning or hard threshold is still crossed, it
+              protects again on its next check. Positions it already closed stay closed.
+            </Typography>
+            {mode === "live" && (
+              <Alert severity="warning">This is LIVE: entries placed after this are real orders.</Alert>
+            )}
+            {error && <Alert severity="error">{error}</Alert>}
+            <Stack direction="row" gap={1} justifyContent="flex-end">
+              <Button disabled={busy} onClick={close}>
+                Cancel
+              </Button>
+              <Button color="success" disabled={busy} onClick={() => void reset(close)} variant="contained">
+                {busy ? "Resetting…" : "Set to NORMAL"}
+              </Button>
+            </Stack>
+          </Stack>
+        )}
+      </ButtonDialog>
+    </Box>
+  );
+}
+
 export default function BlackSwanStatusSection({
   state,
   onRefresh,
@@ -199,20 +273,25 @@ export default function BlackSwanStatusSection({
           </Stack>
         }
         titleRight={
-          state.activeMode === "live" && state.blackSwan.status === "RECOVERY" ? (
-            <Button
-              color={color}
-              disabled={acknowledging}
-              onClick={(event) => {
-                event.stopPropagation();
-                void acknowledge();
-              }}
-              size="small"
-              variant="outlined"
-            >
-              {acknowledging ? "Acknowledging…" : "Acknowledge recovery"}
-            </Button>
-          ) : undefined
+          protectionActive && (
+            <Stack direction="row" gap={1}>
+              {state.activeMode === "live" && state.blackSwan.status === "RECOVERY" && (
+                <Button
+                  color={color}
+                  disabled={acknowledging}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    void acknowledge();
+                  }}
+                  size="small"
+                  variant="outlined"
+                >
+                  {acknowledging ? "Acknowledging…" : "Acknowledge recovery"}
+                </Button>
+              )}
+              <ResumeTradingButton mode={state.activeMode} onDone={onRefresh} status={state.blackSwan.status} />
+            </Stack>
+          )
         }
       >
         {(expanded) =>

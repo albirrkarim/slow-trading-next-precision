@@ -11,7 +11,9 @@ export type BlackSwanReason =
   | "BTC_HARD_TRIGGER"
   | "SYSTEMIC_BREADTH"
   | "COOLDOWN"
-  | "MANUAL_ACK_REQUIRED";
+  | "MANUAL_ACK_REQUIRED"
+  /** The operator set protection back to NORMAL by hand. */
+  | "MANUAL_RESET";
 
 export interface BlackSwanConfig {
   enabled: boolean;
@@ -576,6 +578,27 @@ function acknowledge(
   };
 }
 
+/**
+ * PROD:BLACK_SWAN_MANUAL_RESET — the operator's "resume trading": NORMAL now,
+ * whatever the state was, with no cooldown or acknowledgement left. The
+ * detector keeps its evidence and checks again on its next tick, so a market
+ * still past a warning or hard level sends it back to WATCH or CRISIS.
+ */
+function resetToNormal(
+  state: BlackSwanState | undefined,
+  t = Date.now(),
+): BlackSwanState {
+  const previous = normalizeState(state, t);
+  return {
+    status: "NORMAL",
+    reason: "MANUAL_RESET",
+    since: t,
+    t,
+    ...(previous.evidence ? { evidence: previous.evidence } : {}),
+    ...(previous.acknowledgedAt ? { acknowledgedAt: previous.acknowledgedAt } : {}),
+  };
+}
+
 /** Selects exposure reduced by the first-version downward-crisis policy. */
 function shouldEmergencyClose(params: {
   direction: "LONG" | "SHORT";
@@ -601,6 +624,7 @@ const blackSwan = {
     create: createState,
     isProtective,
     normalize: normalizeState,
+    resetToNormal,
   },
   detector: {
     calculateBreadth,

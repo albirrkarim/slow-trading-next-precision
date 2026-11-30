@@ -238,6 +238,21 @@ when:
 
 TC: `BOTH:BLACK_SWAN_DATA_OUTAGE`
 
+### Manual reset
+
+While protection is not `NORMAL`, the dashboard's Black Swan card offers
+**Resume trading** (after a confirmation). It sets the active mode's state to
+`NORMAL` with reason `MANUAL_RESET` at once, whatever the state was: no
+recovery cooldown is left, and in live no acknowledgement is needed. The reset
+is added to the status timeline. Entries and averaging are allowed again from
+the sentinel's next check (within a minute). The sentinel keeps its evidence
+and checks BTC as usual, so a market still past a warning or hard level sends
+it back to `WATCH` or `CRISIS` on that check. Positions already closed by an
+emergency exit stay closed. (`POST /api/system/black-swan`
+`{ action: "reset-normal" }`.)
+
+TC: `PROD:BLACK_SWAN_MANUAL_RESET`
+
 ## 7. Freshness and Execution Boundaries
 
 Sharing a market snapshot must not weaken final order safety.
