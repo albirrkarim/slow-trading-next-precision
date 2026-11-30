@@ -1,8 +1,9 @@
 /**
  * TradingView-style indicator stack for the trade chart: the V-Points
  * marker layer plus any number of independently configured anchored-VWAP,
- * Supertrend, and EMA instances. UI preference only — persisted to localStorage
- * with compact keys, never to runtime storage.
+ * Supertrend, and EMA instances. A chart preference only, never read by the
+ * engine. Stored with compact keys (`encode`/`decode`): on the server in
+ * `prod/chart-indicators.json` while signed in, else in this browser.
  */
 
 import indicators, {
@@ -519,85 +520,116 @@ function vPointSourceLabel(source: VPointSourceConfig): string {
 }
 
 /**
- * Reads the persisted indicator stack; falls back to the legacy VWAP
- * preference, then defaults, so a bad blob never breaks the chart.
+ * The indicator stack from its compact stored form; anything missing or
+ * malformed falls back to defaults, so a bad blob never breaks the chart.
  */
-function load(): ChartIndicatorsConfig {
+function decode(raw: unknown): ChartIndicatorsConfig {
+  const parsed = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as any) : undefined;
+  if (!parsed) return DEFAULT_CONFIG;
+  return {
+    vPoints: parsed?.v !== 0,
+    plan: parsed?.pl !== 0,
+    labels: parsed?.lb !== 0,
+    vPointSource: decodeVPointSource(parsed?.p),
+    vwaps: Array.isArray(parsed?.w)
+      ? parsed.w
+          .map(decodeVwap)
+          .filter((item: VwapIndicatorConfig | undefined) => item)
+      : [],
+    supertrends: Array.isArray(parsed?.t)
+      ? parsed.t
+          .map(decodeSupertrend)
+          .filter((item: SupertrendChartConfig | undefined) => item)
+      : [],
+    emas: Array.isArray(parsed?.m)
+      ? parsed.m
+          .map(decodeEma)
+          .filter((item: EmaChartConfig | undefined) => item)
+      : [],
+  };
+}
+
+/** True when `raw` looks like a stored indicator stack (an object, not a list). */
+function isStored(raw: unknown): boolean {
+  return Boolean(raw) && typeof raw === "object" && !Array.isArray(raw);
+}
+
+/**
+ * Reads the stack this browser kept; falls back to the legacy VWAP
+ * preference, then defaults. Undefined when the browser kept nothing.
+ */
+function loadBrowser(): ChartIndicatorsConfig | undefined {
   try {
-    if (typeof window === "undefined") return DEFAULT_CONFIG;
+    if (typeof window === "undefined") return undefined;
     const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return migrateLegacy() ?? DEFAULT_CONFIG;
-    const parsed = JSON.parse(raw);
-    return {
-      vPoints: parsed?.v !== 0,
-      plan: parsed?.pl !== 0,
-      labels: parsed?.lb !== 0,
-      vPointSource: decodeVPointSource(parsed?.p),
-      vwaps: Array.isArray(parsed?.w)
-        ? parsed.w
-            .map(decodeVwap)
-            .filter((item: VwapIndicatorConfig | undefined) => item)
-        : [],
-      supertrends: Array.isArray(parsed?.t)
-        ? parsed.t
-            .map(decodeSupertrend)
-            .filter((item: SupertrendChartConfig | undefined) => item)
-        : [],
-      emas: Array.isArray(parsed?.m)
-        ? parsed.m
-            .map(decodeEma)
-            .filter((item: EmaChartConfig | undefined) => item)
-        : [],
-    };
+    if (!raw) return migrateLegacy();
+    return decode(JSON.parse(raw));
   } catch {
-    return DEFAULT_CONFIG;
+    return undefined;
   }
 }
 
-/** Persists the indicator stack (compact keys — UI preference only). */
+/** The browser's stack, or defaults. */
+function load(): ChartIndicatorsConfig {
+  return loadBrowser() ?? DEFAULT_CONFIG;
+}
+
+/** The indicator stack in its compact stored form (short keys, defaults left out). */
+function encode(config: ChartIndicatorsConfig) {
+  return {
+    v: config.vPoints ? 1 : 0,
+    ...(config.plan ? {} : { pl: 0 }),
+    ...(config.labels ? {} : { lb: 0 }),
+    p: {
+      ...(config.vPointSource.mode === "fresh" ? { f: 1 } : {}),
+      m: config.vPointSource.move,
+      r: config.vPointSource.retrace,
+    },
+    w: config.vwaps.map((item) => ({
+      i: item.id,
+      ...(item.visible ? {} : { h: 1 }),
+      a: item.anchor,
+      b: item.bands,
+      c: item.color,
+      ...(item.fill ? {} : { f: 0 }),
+      ...(item.gate ? { g: 1 } : {}),
+      ...(item.src ? { s: item.src } : {}),
+    })),
+    t: config.supertrends.map((item) => ({
+      i: item.id,
+      ...(item.visible ? {} : { h: 1 }),
+      l: item.atrLength,
+      f: item.factor,
+      ...(item.src ? { s: item.src } : {}),
+    })),
+    m: config.emas.map((item) => ({
+      i: item.id,
+      ...(item.visible ? {} : { h: 1 }),
+      l: item.length,
+      ...(item.source === "close" ? {} : { o: item.source }),
+      c: item.color,
+      ...(item.src ? { s: item.src } : {}),
+    })),
+  };
+}
+
+/** Keeps the stack in this browser (signed out, or until it moves to the server). */
 function save(config: ChartIndicatorsConfig) {
   try {
     if (typeof window === "undefined") return;
-    window.localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({
-        v: config.vPoints ? 1 : 0,
-        ...(config.plan ? {} : { pl: 0 }),
-        ...(config.labels ? {} : { lb: 0 }),
-        p: {
-          ...(config.vPointSource.mode === "fresh" ? { f: 1 } : {}),
-          m: config.vPointSource.move,
-          r: config.vPointSource.retrace,
-        },
-        w: config.vwaps.map((item) => ({
-          i: item.id,
-          ...(item.visible ? {} : { h: 1 }),
-          a: item.anchor,
-          b: item.bands,
-          c: item.color,
-          ...(item.fill ? {} : { f: 0 }),
-          ...(item.gate ? { g: 1 } : {}),
-          ...(item.src ? { s: item.src } : {}),
-        })),
-        t: config.supertrends.map((item) => ({
-          i: item.id,
-          ...(item.visible ? {} : { h: 1 }),
-          l: item.atrLength,
-          f: item.factor,
-          ...(item.src ? { s: item.src } : {}),
-        })),
-        m: config.emas.map((item) => ({
-          i: item.id,
-          ...(item.visible ? {} : { h: 1 }),
-          l: item.length,
-          ...(item.source === "close" ? {} : { o: item.source }),
-          c: item.color,
-          ...(item.src ? { s: item.src } : {}),
-        })),
-      }),
-    );
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(encode(config)));
   } catch {
     // localStorage unavailable — config simply won't persist.
+  }
+}
+
+/** Forgets the browser's copy once the server holds it. */
+function clearBrowser() {
+  try {
+    window.localStorage.removeItem(STORAGE_KEY);
+    window.localStorage.removeItem(LEGACY_VWAP_KEY);
+  } catch {
+    // Nothing to clear.
   }
 }
 
@@ -611,6 +643,13 @@ const chartIndicators = {
   fromDefs,
   hasDef,
   load,
+  stored: {
+    clearBrowser,
+    decode,
+    encode,
+    isStored,
+    loadBrowser,
+  },
   sourceRequests,
   toInstances,
   vPointSource: {

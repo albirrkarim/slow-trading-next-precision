@@ -61,6 +61,10 @@ const prod = {
   get liveDrawings() {
     return `${prodDir()}/live-drawings.json`;
   },
+  /** The chart indicator list shared by every chart (compact form). */
+  get chartIndicators() {
+    return `${prodDir()}/chart-indicators.json`;
+  },
   /** Manual positions armed on /live, waiting for their price and time. */
   get pendingEntries() {
     return `${prodDir()}/pending-entries.json`;

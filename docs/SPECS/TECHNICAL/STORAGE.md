@@ -36,6 +36,22 @@ live show the same drawings.
 
 TC: `PROD:LIVE_DRAWINGS`
 
+The chart indicator list (the VWAP, Supertrend and EMA instances, and the
+Volatility Points, Trade Plan and price-axis label switches) is one list
+shared by every chart. It is stored in `prod/chart-indicators.json` in the
+same compact form the browser used (`v`, `pl`, `lb`, `p`, `w`, `t`, `m`;
+`GET`/`PUT /api/system/chart-indicators`); malformed entries are dropped on
+save. Signed out, it is kept in the browser instead. The first time a chart
+loads signed in, the browser's list moves to the server when the server has
+none yet; when the server already has one, the server's wins. Either way the
+browser's copy is then cleared. Edits are saved shortly after the last
+change, and the page takes the server's latest list again when its window
+regains focus. Both files sit under the instance's storage root, so the
+debug storage push and clone carry the drawings and the indicator list
+between servers.
+
+TC: `PROD:CHART_INDICATORS_STORAGE`
+
 TC: `PROD:NAVBAR_INSTANCE_IP_COPY`
 
 ## C.2 History Independence

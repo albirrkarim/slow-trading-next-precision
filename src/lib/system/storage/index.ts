@@ -3,6 +3,7 @@ export { default as runtimeAccountState } from "./account-state";
 export { default as runtimeAlerts } from "./alerts";
 export { default as runtimeBalanceSnapshots } from "./balance-snapshots";
 export { default as runtimeBinanceHealth } from "./binance-health";
+export { default as runtimeChartIndicators } from "./chart-indicators";
 export { default as runtimeInstanceIp } from "./instance-ip";
 export { default as runtimeLogs } from "./logs";
 export { default as runtimeNotifications } from "./notifications";

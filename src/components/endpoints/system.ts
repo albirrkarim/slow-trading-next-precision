@@ -4,6 +4,7 @@ export const systemEndpoints = {
   state: `${SYSTEM_API}/state`,
   alerts: `${SYSTEM_API}/alerts`,
   drawings: `${SYSTEM_API}/drawings`,
+  chartIndicators: `${SYSTEM_API}/chart-indicators`,
   features: `${SYSTEM_API}/features`,
   history: `${SYSTEM_API}/history`,
   logs: `${SYSTEM_API}/logs`,
