@@ -205,7 +205,6 @@ export default function PositionEditDialog({
             </Box>
             <ManualPlanFields form={form} mode="edit" onChange={(patch) => setForm((current) => ({ ...current, ...patch }))} />
             <ManualRulesEditor
-              defaultExpanded
               info={
                 own
                   ? "Averaging and the exit rules of this position only. The account's Trading settings are not changed."
