@@ -11,6 +11,9 @@ These instructions apply to the whole repository.
 ## Branches
 
 - `development` is the working branch. Commit day-to-day work here.
+- `manual` is the branch for manual trading work (the `/live` page: manual
+  positions, pending entries, position drawings, alerts). It was branched
+  from `development`. Commit manual trading work there.
 - `main` is the release branch. It only moves by fast-forwarding to
   `development`, so history stays linear with no merge commits. Do not commit
   directly to `main`.
