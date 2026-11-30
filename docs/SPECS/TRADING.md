@@ -1274,6 +1274,28 @@ TC: `BOTH:MANUAL_POSITION_PLAN_ONLY`
   1,000 for a minute, all but the newest 2,000 (and the volatility points
   before them) are dropped. Scrolling back again loads them from the server's
   candle cache.
+- **Volatility point cone.** With the Volatility Points layer shown, the
+  coin's newest point draws a cone from its candle to the newest one:
+  - two dashed diagonals (the outer bounds) that start at the point's price
+    on its own candle and widen in a straight line to its price ± the move
+    threshold at the newest candle (the engine's threshold, or the "Detect
+    fresh" move %); they are redrawn as time moves on, so they end at ± the
+    threshold now. They wrap the moves: where the price already went past a
+    diagonal, the bound follows the largest move there, so the inner area
+    never sticks out of the cone;
+  - solid lines at its price + its largest rise and − its largest drop so
+    far, the same moves as its label's ↑/↓, stepping outward as the price
+    moves away;
+  - a dotted line at its price.
+  The area between the price and each largest move is filled stronger, the
+  area between each largest move and its bound fainter. The rise side and the drop side each
+  have a colour, teal and red unless changed in the Volatility Points
+  settings (stored as `cu` / `cd` with the point source). The cone does not
+  change the price scale. It follows the forming candle on every tick, and
+  is redrawn in full only when a candle closes.
+- **Latest volatility point.** After the live dot, the toolbar shows the
+  newest point's label in its color (level, move, id, ↑/↓), also while the
+  chart's markers are hidden.
 - **Live status.** While a chart streams, a pulsing green dot shows beside
   its pickers ("Live" on hover); Connecting… and Reconnecting… keep their
   text.

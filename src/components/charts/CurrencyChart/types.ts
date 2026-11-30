@@ -1,3 +1,4 @@
+import type { VPointCone } from "./useVPointCone";
 import type { Marker } from "@/lib/system/utils/ui/chart-markers";
 import type { Position } from "@/lib/system/trading";
 import type { ChartMeasure } from "@/lib/system/utils/ui/live-drawings";
@@ -154,6 +155,8 @@ export interface ChartProps {
     onTradePlansChange?: (plans: TradePlan[]) => void;
     /** Plan pressed on the chart, or null for a click on empty chart. */
     onSelectTradePlan?: (id: string | null) => void;
+    /** The newest volatility point's cone (price ± threshold, ± its largest moves), drawn to the newest candle. */
+    vPointCone?: VPointCone;
     /** Show the right price axis (default true). */
     priceAxis?: boolean;
     /** A right-click on the plot (no browser menu), with the bar-snapped point under the pointer. */

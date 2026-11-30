@@ -9,6 +9,7 @@ import type {
     TrajectoryMetaPoint,
     TrajectoryPoint,
 } from "./types";
+import { PRICE_SCALE } from "./constants";
 import { normalizeTrajectoryTime } from "./trajectory";
 
 export function useTrajectorySeries({
@@ -90,6 +91,7 @@ export function useTrajectorySeries({
             }
 
             const series = chart.addSeries(LineSeries, {
+                priceScaleId: PRICE_SCALE,
                 color: colors[index % colors.length],
                 lineWidth: 2,
                 lineStyle: index === 2 ? 0 : 2,

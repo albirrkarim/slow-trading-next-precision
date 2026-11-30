@@ -18,6 +18,7 @@ import {
     MarkerHoverTooltip,
     TrajectoryHoverTooltip,
 } from "./overlays";
+import { PRICE_SCALE } from "./constants";
 import { computePricePrecision } from "./precision";
 import { createCrosshairHandler } from "./crosshair";
 import {
@@ -28,6 +29,7 @@ import { useBetterCloseLine } from "./useBetterCloseLine";
 import { useEntryOrderLines, usePriceLines } from "./usePriceLines";
 import { useTrajectorySeries } from "./useTrajectorySeries";
 import { useChartContextMenu } from "./useChartContextMenu";
+import { useVPointCone } from "./useVPointCone";
 import { useOverlayLines } from "./useOverlayLines";
 import { useMeasure } from "./useMeasure";
 import { useTradePlans } from "./useTradePlans";
@@ -35,7 +37,7 @@ import { useTradePlans } from "./useTradePlans";
 /** Right margin in live mode — wide enough for an indicator name badge. */
 const LIVE_RIGHT_MARGIN_PX = 120;
 
-export default function CurrencyChart({ data, markers, activePosition, aimPosition, dashedEntryPriceLine = false, tpPrice, slPrice, betterToCloseAt, entryOrders, height = 400, trajectory, trajectoryAnchor, trajectoryDirection, initialVisibleRange, overlayLines, overlayLabels = true, overlayBands, onNearLeftEdge, followLatest = false, tradePlans, selectedTradePlanId, onTradePlansChange, onSelectTradePlan, placingTradePlan = false, onPlaceTradePlan, onTradePlanAction, onChartContextMenu, onVisibleRangeChange, priceAxis = true, measuring = false, onMeasuringChange, measures, onMeasuresChange }: ChartProps) {
+export default function CurrencyChart({ data, markers, activePosition, aimPosition, dashedEntryPriceLine = false, tpPrice, slPrice, betterToCloseAt, entryOrders, height = 400, trajectory, trajectoryAnchor, trajectoryDirection, initialVisibleRange, overlayLines, overlayLabels = true, overlayBands, onNearLeftEdge, followLatest = false, tradePlans, selectedTradePlanId, onTradePlansChange, onSelectTradePlan, placingTradePlan = false, onPlaceTradePlan, onTradePlanAction, onChartContextMenu, onVisibleRangeChange, vPointCone, priceAxis = true, measuring = false, onMeasuringChange, measures, onMeasuresChange }: ChartProps) {
     const theme = useTheme();
     const chartTextColor = theme.palette.text.secondary;
     const chartGridColor = theme.palette.divider;
@@ -106,6 +108,7 @@ export default function CurrencyChart({ data, markers, activePosition, aimPositi
         });
 
         const candlestickSeries = chart.addSeries(CandlestickSeries, {
+            priceScaleId: PRICE_SCALE,
             upColor: "#26a69a",
             downColor: "#ef5350",
             borderVisible: false,
@@ -448,6 +451,8 @@ export default function CurrencyChart({ data, markers, activePosition, aimPositi
         onPlace: onPlaceTradePlan,
         onAction: onTradePlanAction,
     });
+
+    useVPointCone({ chartRef, cone: vPointCone });
 
     useChartContextMenu({
         chartRef,

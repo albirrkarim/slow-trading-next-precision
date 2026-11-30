@@ -77,7 +77,14 @@ export interface VPointSourceConfig {
   move: number;
   /** Fresh mode: % retrace from the extreme that confirms a pivot. */
   retrace: number;
+  /** Cone of the newest point: colour of its rise side (hex); the default when unset. */
+  coneUp?: string;
+  /** Cone of the newest point: colour of its drop side (hex); the default when unset. */
+  coneDown?: string;
 }
+
+/** The cone's colours unless the operator picked others. */
+export const CONE_COLORS = { down: "#ef5350", up: "#26a69a" } as const;
 
 export interface ChartIndicatorsConfig {
   /** Draw the volatility-point (V-Points) markers. */
@@ -513,12 +520,16 @@ function positivePct(value: unknown, fallback: number): number {
   return Number.isFinite(pct) && pct > 0 && pct <= 100 ? pct : fallback;
 }
 
+const HEX_COLOR = /^#[0-9a-f]{6}$/i;
+
 /** Decodes the compact stored vPoint source; defaults on absent/malformed. */
 function decodeVPointSource(raw: any): VPointSourceConfig {
   return {
     mode: raw?.f === 1 ? "fresh" : "stored",
     move: positivePct(raw?.m, DEFAULT_VPOINT_SOURCE.move),
     retrace: positivePct(raw?.r, DEFAULT_VPOINT_SOURCE.retrace),
+    ...(HEX_COLOR.test(raw?.cu) ? { coneUp: raw.cu } : {}),
+    ...(HEX_COLOR.test(raw?.cd) ? { coneDown: raw.cd } : {}),
   };
 }
 
@@ -594,6 +605,8 @@ function encode(config: ChartIndicatorsConfig) {
       ...(config.vPointSource.mode === "fresh" ? { f: 1 } : {}),
       m: config.vPointSource.move,
       r: config.vPointSource.retrace,
+      ...(config.vPointSource.coneUp ? { cu: config.vPointSource.coneUp } : {}),
+      ...(config.vPointSource.coneDown ? { cd: config.vPointSource.coneDown } : {}),
     },
     w: config.vwaps.map((item) => ({
       i: item.id,

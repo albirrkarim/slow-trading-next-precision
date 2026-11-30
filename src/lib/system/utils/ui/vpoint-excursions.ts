@@ -93,6 +93,46 @@ function markers({
   });
 }
 
-const vpointExcursions = { excursion, markers } as const;
+/** One step of a volatility point's cone: the running max moves up to a candle. */
+export interface ConeStep {
+  /** Candle open time, chart seconds. */
+  time: number;
+  /** Largest rise of the closes so far, percent of the point's price (≥ 0). */
+  up: number;
+  /** Largest drop of the closes so far, percent (≥ 0). */
+  down: number;
+}
+
+/**
+ * The cone of a volatility point over `candles`: one step per candle from
+ * the point's own candle (0 / 0) on, carrying the running largest rise and
+ * drop of the closes after it — the same moves its marker label shows. The
+ * outer bounds (± the move threshold) and the point's price are constant, so
+ * the caller only needs these steps.
+ */
+function coneSteps(point: Pick<VolatilityPoint, "p" | "t">, candles: CloseCandle[], intervalMs: number): ConeStep[] {
+  const startSec = Math.floor(point.t / intervalMs) * (intervalMs / 1000);
+  const steps: ConeStep[] = [];
+  let up = 0;
+  let down = 0;
+  for (const candle of candles) {
+    if (candle.time < startSec) continue;
+    if (candle.time > startSec) {
+      const drift = ((candle.close - point.p) / point.p) * 100;
+      if (drift > up) up = drift;
+      if (-drift > down) down = -drift;
+    }
+    steps.push({ down, time: candle.time, up });
+  }
+  return steps;
+}
+
+/** The step after `previous` for a candle closing (or trading) at `close`. */
+function coneNext(previous: ConeStep | undefined, point: Pick<VolatilityPoint, "p">, time: number, close: number): ConeStep {
+  const drift = ((close - point.p) / point.p) * 100;
+  return { down: Math.max(previous?.down ?? 0, -drift), time, up: Math.max(previous?.up ?? 0, drift) };
+}
+
+const vpointExcursions = { cone: { next: coneNext, steps: coneSteps }, excursion, markers } as const;
 
 export default vpointExcursions;

@@ -7,13 +7,16 @@ import { VWAP_COLORS } from "@/lib/system/utils/ui/chart-indicators";
 export default function ColorSwatches({
   value,
   onChange,
+  colors = VWAP_COLORS,
 }: {
   value: string;
   onChange: (color: string) => void;
+  /** Colours offered; the indicator line colours unless given. */
+  colors?: readonly string[];
 }) {
   return (
     <Box sx={{ display: "flex", gap: 0.75, flexWrap: "wrap" }}>
-      {VWAP_COLORS.map((color) => (
+      {colors.map((color) => (
         <Box
           component="button"
           key={color}

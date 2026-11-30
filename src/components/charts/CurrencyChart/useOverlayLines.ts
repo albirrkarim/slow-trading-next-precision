@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import type { IChartApi, ISeriesApi } from "lightweight-charts";
 import { LineSeries } from "lightweight-charts";
 import { BandSeries, type BandPlotRow } from "./BandSeries";
+import { PRICE_SCALE } from "./constants";
 import type { OverlayBand, OverlayLine } from "./types";
 
 /**
@@ -59,6 +60,7 @@ export function useOverlayLines({
             }
 
             const series = chart.addCustomSeries(new BandSeries(), {
+                priceScaleId: PRICE_SCALE,
                 fillColor: band.color ?? "rgba(144, 164, 174, 0.18)",
                 priceLineVisible: false,
                 lastValueVisible: false,
@@ -86,6 +88,7 @@ export function useOverlayLines({
             }
 
             const series = chart.addSeries(LineSeries, {
+                priceScaleId: PRICE_SCALE,
                 color: line.color ?? "#2962ff",
                 lineWidth: (line.lineWidth ?? 2) as any,
                 lineStyle: line.lineStyle ?? 0,

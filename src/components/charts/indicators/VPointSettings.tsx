@@ -3,7 +3,12 @@
 import { Box, MenuItem, TextField, Typography } from "@mui/material";
 
 import CommitField from "@/components/settings/Features/CommitField";
-import chartIndicators, { type VPointSourceConfig } from "@/lib/system/utils/ui/chart-indicators";
+import chartIndicators, { CONE_COLORS, VWAP_COLORS, type VPointSourceConfig } from "@/lib/system/utils/ui/chart-indicators";
+
+import ColorSwatches from "./ColorSwatches";
+
+/** Colours offered for the cone: its two defaults, then the indicator line colours. */
+const CONE_CHOICES = [CONE_COLORS.up, CONE_COLORS.down, ...VWAP_COLORS];
 
 /** Parses a percent in (0, 100]. */
 function pctParser(text: string) {
@@ -59,6 +64,12 @@ export default function VPointSettings({
           />
         </>
       )}
+      <Box sx={{ display: "grid", gap: 0.75 }}>
+        <Typography variant="caption">Cone of the newest point: rise side</Typography>
+        <ColorSwatches colors={CONE_CHOICES} onChange={(coneUp) => onChange({ coneUp })} value={config.coneUp ?? CONE_COLORS.up} />
+        <Typography variant="caption">Drop side</Typography>
+        <ColorSwatches colors={CONE_CHOICES} onChange={(coneDown) => onChange({ coneDown })} value={config.coneDown ?? CONE_COLORS.down} />
+      </Box>
     </Box>
   );
 }

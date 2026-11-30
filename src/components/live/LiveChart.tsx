@@ -16,6 +16,7 @@ import { useElementSize } from "@/components/charts/useElementHeight";
 import type { IntervalKlines } from "@/lib/exchange";
 import pendingEntry from "@/lib/system/trading/pending-entry";
 import type { Kline } from "@/lib/system/types/market";
+import { CONE_COLORS } from "@/lib/system/utils/ui/chart-indicators";
 import manualTrade from "@/lib/system/utils/ui/manual-trade";
 import tradePlan, {
   type TradePlanAction,
@@ -26,6 +27,7 @@ import vpoints from "@/lib/system/utils/vpoints";
 
 import type { LiveMarket } from "./binanceLiveSocket";
 import ChartContextMenu from "./ChartContextMenu";
+import LatestVPoint from "./LatestVPoint";
 import LivePulse from "./LivePulse";
 import LivePendingEntries from "./manual/LivePendingEntries";
 import ManualPositionDialog from "./manual/ManualPositionDialog";
@@ -156,7 +158,35 @@ export default function LiveChart({
     () => (indicators.config.vPoints && !indicators.config.hidden ? vPointMarkers : []),
     [indicators.config.hidden, indicators.config.vPoints, vPointMarkers],
   );
+  /** The forming candle (the newest one), which moves on every tick. */
+  const lastFormingCandle = live.candles.at(-1);
+  // The newest volatility point's cone, shown with the Volatility Points layer.
+  const newestPoint = useMemo(
+    () => (points.length === 0 ? undefined : points.reduce((latest, point) => (point.t > latest.t ? point : latest))),
+    [points],
+  );
+  const coneShown = Boolean(newestPoint) && indicators.config.vPoints && !indicators.config.hidden;
+  const coneSteps = useMemo(
+    () => (coneShown && newestPoint ? vpointExcursions.cone.steps(newestPoint, closedCandles, live.intervalMs) : []),
+    [closedCandles, coneShown, live.intervalMs, newestPoint],
+  );
+  const vPointCone = useMemo(() => {
+    if (!coneShown || !newestPoint || coneSteps.length === 0 || !lastFormingCandle) return undefined;
+    const forming = vpointExcursions.cone.next(coneSteps.at(-1), newestPoint, lastFormingCandle.time, lastFormingCandle.close);
+    const colors = { down: vPointSource.coneDown ?? CONE_COLORS.down, up: vPointSource.coneUp ?? CONE_COLORS.up };
+    return {
+      colors,
+      key: `${newestPoint.id}:${moveThresholdPct}:${coneSteps.length}:${coneSteps.at(-1)?.time}:${colors.up}:${colors.down}`,
+      live: forming,
+      price: newestPoint.p,
+      startTime: Math.floor(newestPoint.t / live.intervalMs) * (live.intervalMs / 1000),
+      steps: coneSteps,
+      thresholdPct: moveThresholdPct,
+    };
+  }, [coneShown, coneSteps, lastFormingCandle, live.intervalMs, moveThresholdPct, newestPoint, vPointSource.coneDown, vPointSource.coneUp]);
   const chip = STATUS_CHIP[live.status];
+  // The newest point's marker, shown in the toolbar too (also while the chart's markers are hidden).
+  const latestVPoint = vPointMarkers.at(-1);
   // PROD:LIVE_DRAWINGS — plans and measurements, on the server while signed in.
   const plans = useLiveDrawings(symbol);
   const lastCandle = live.candles.at(-1);
@@ -271,6 +301,7 @@ export default function LiveChart({
         ) : (
           <Chip color={chip.color} label={chip.label} size="small" variant="outlined" />
         )}
+        {latestVPoint && <LatestVPoint marker={latestVPoint} />}
         {measuring && (
           <Chip
             color="primary"
@@ -369,6 +400,7 @@ export default function LiveChart({
           overlayBands={overlays.overlayBands}
           overlayLabels={indicators.config.labels}
           priceAxis={!axisHidden}
+          vPointCone={vPointCone}
           overlayLines={overlays.overlayLines}
           measures={plans.measures}
           measuring={measuring}
