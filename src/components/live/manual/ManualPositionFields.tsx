@@ -1,8 +1,9 @@
 "use client";
 
-import { Box, Checkbox, FormControlLabel, MenuItem, TextField, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
+import { Box, Button, Checkbox, FormControlLabel, MenuItem, TextField, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
 
 import type { RuntimeDashboardState } from "@/lib/system/dashboard";
+import leverageLimit, { type LeverageTier } from "@/lib/system/trading/leverage-limit";
 import type { PositionDirection } from "@/lib/system/trading/types";
 
 /** The entry form's raw inputs; numbers stay text until the draft is built. */
@@ -22,15 +23,70 @@ export interface ManualPositionForm {
 
 const NUMBER_PROPS = { htmlInput: { inputMode: "decimal" as const } };
 
+/** "$50" / "$1.2K" / "$3M" */
+function compactUsd(value: number): string {
+  if (value >= 1e6) return `$${+(value / 1e6).toFixed(1)}M`;
+  if (value >= 1e3) return `$${+(value / 1e3).toFixed(1)}K`;
+  return `$${+value.toFixed(2)}`;
+}
+
+function LeverageHint({
+  tiers,
+  error,
+  symbol,
+  margin,
+  leverage,
+  onUseMax,
+}: {
+  tiers: LeverageTier[];
+  /** Why the limit could not be read. */
+  error?: string;
+  symbol: string;
+  margin: number;
+  leverage: number;
+  onUseMax: (max: number) => void;
+}) {
+  if (error) {
+    return (
+      <Typography color="warning.main" sx={{ gridColumn: "1 / -1", mt: -1 }} variant="caption">
+        {error}
+      </Typography>
+    );
+  }
+  const max = leverageLimit.maxFor(tiers, margin);
+  if (max === undefined) return null;
+  const over = leverage > max;
+  const tier = leverageLimit.tierOf(tiers, margin * max);
+  return (
+    <Box sx={{ alignItems: "center", display: "flex", gap: 0.5, gridColumn: "1 / -1", mt: -1 }}>
+      <Typography color={over ? "warning.main" : "text.secondary"} sx={{ flex: 1 }} variant="caption">
+        {over
+          ? `Above Binance's ${max}× for ${symbol} at $${+margin.toFixed(2)} margin: a live order would be rejected.`
+          : `${symbol} on Binance: up to ${max}× at this margin${tier ? ` (positions under ${compactUsd(tier.to)})` : ""}.`}
+      </Typography>
+      {leverage !== max && (
+        <Button onClick={() => onUseMax(max)} size="small" sx={{ minWidth: 0, px: 1, py: 0, textTransform: "none" }}>
+          Use {max}×
+        </Button>
+      )}
+    </Box>
+  );
+}
+
 /** Account, side, size and plan inputs of the /live entry form. */
 export default function ManualPositionFields({
   form,
   state,
   onChange,
+  symbol,
+  leverage,
 }: {
   form: ManualPositionForm;
   state: RuntimeDashboardState;
   onChange: (patch: Partial<ManualPositionForm>) => void;
+  symbol: string;
+  /** The coin's Binance leverage tiers (empty when unknown), or why they could not be read. */
+  leverage: { tiers: LeverageTier[]; error?: string };
 }) {
   const text = (key: Exclude<keyof ManualPositionForm, "exitOnNextVPoint">) => ({
     onChange: (event: { target: { value: string } }) => onChange({ [key]: event.target.value }),
@@ -70,6 +126,14 @@ export default function ManualPositionFields({
       <Box sx={{ display: "grid", gap: 1.5, gridTemplateColumns: "1fr 1fr" }}>
         <TextField {...text("margin")} label="Margin, USDT" slotProps={NUMBER_PROPS} />
         <TextField {...text("leverage")} label="Leverage" slotProps={NUMBER_PROPS} />
+        <LeverageHint
+          error={leverage.error}
+          leverage={Number(form.leverage)}
+          margin={Number(form.margin)}
+          onUseMax={(max) => onChange({ leverage: String(max) })}
+          symbol={symbol}
+          tiers={leverage.tiers}
+        />
       </Box>
 
       <Box>

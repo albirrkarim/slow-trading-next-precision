@@ -48,3 +48,35 @@ export async function setFuturesMarginType(
     throw error;
   }
 }
+
+/** One notional tier of a symbol's leverage bracket. */
+export interface FuturesLeverageTier {
+  /** Highest leverage allowed in this tier. */
+  initialLeverage: number;
+  /** Position notional (USDT) the tier starts at, inclusive. */
+  notionalFloor: number;
+  /** Position notional (USDT) the tier ends at, exclusive. */
+  notionalCap: number;
+}
+
+/**
+ * The symbol's leverage brackets for the current account, lowest notional
+ * first. GET /fapi/v1/leverageBracket (signed).
+ *
+ * @throws {BinanceApiError} When Binance rejects the request.
+ */
+export async function getFuturesLeverageBrackets(symbol: string): Promise<FuturesLeverageTier[]> {
+  const FUTURES_BASE_URL = "https://fapi.binance.com";
+  const response = await requestPrivate<any>("/fapi/v1/leverageBracket", { symbol }, "get", FUTURES_BASE_URL);
+  // One symbol comes back as an object, or as a one-item list on some accounts.
+  const entry = Array.isArray(response) ? response.find((item) => item?.symbol === symbol) ?? response[0] : response;
+  const brackets: any[] = Array.isArray(entry?.brackets) ? entry.brackets : [];
+  return brackets
+    .map((tier) => ({
+      initialLeverage: Number(tier.initialLeverage),
+      notionalCap: Number(tier.notionalCap),
+      notionalFloor: Number(tier.notionalFloor),
+    }))
+    .filter((tier) => tier.initialLeverage > 0 && Number.isFinite(tier.notionalCap))
+    .sort((a, b) => a.notionalFloor - b.notionalFloor);
+}

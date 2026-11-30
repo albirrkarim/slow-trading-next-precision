@@ -87,7 +87,9 @@ export interface TradePlanPoint {
   price: number;
 }
 
-const DEFAULT_RISK_PCT = 1;
+/** A new drawing's stop loss and take profit, percent from its entry. */
+const DEFAULT_SL_PCT = 1;
+const DEFAULT_TP_PCT = 4;
 const DEFAULT_BARS = 24;
 
 /** Short random id, unique enough for one browser's drawings. */
@@ -101,8 +103,8 @@ function sign(side: TradePlanSide): 1 | -1 {
 }
 
 /**
- * New plan at `price`: SL 1% against, TP1/TP2 at 1R/2R, timeout
- * `DEFAULT_BARS` bars after `t`.
+ * New plan at `price`: one take profit 4% in favor, SL 1% against (4R), and
+ * a timeout `DEFAULT_BARS` bars after `t`. More TPs can be added from its panel.
  */
 function create({
   side,
@@ -115,15 +117,15 @@ function create({
   t: number;
   stepMs: number;
 }): TradePlan {
-  const risk = (price * DEFAULT_RISK_PCT * sign(side)) / 100;
+  const unit = (price * sign(side)) / 100;
   return {
     end: t + DEFAULT_BARS * stepMs,
     entry: price,
     id: newId(),
     side,
-    sl: price - risk,
+    sl: price - DEFAULT_SL_PCT * unit,
     t,
-    tp: [price + risk, price + 2 * risk],
+    tp: [price + DEFAULT_TP_PCT * unit],
   };
 }
 

@@ -1202,6 +1202,21 @@ TC: `BOTH:MANUAL_POSITION_PLAN_ONLY`
 
 ### B.5.5 /live trading surface
 
+- **Leverage limit.** On futures, the entry form shows under Leverage the
+  highest leverage Binance allows for the coin at the margin typed, from the
+  coin's leverage brackets (`GET /fapi/v1/leverageBracket`, signed, read with
+  the chosen account's key or else any account with one, cached 6 hours per
+  coin; `GET /api/system/manual/leverage`). The highest leverage `L` is the
+  largest one whose position (`margin × L`) still sits in a tier allowing `L`.
+  A **Use N×** button sets it. Leverage above it shows a warning that a live
+  order would be rejected; nothing is blocked, in sandbox or live. When the
+  limit cannot be read, the form says why in its place: no account has an API
+  key, or each account's Binance refusal in words (for example the key's IP
+  restriction with the server's IP, an invalid key format or secret, the
+  server's clock, a rate limit, or Binance being unreachable). A failure is
+  not cached, so the next form asks again.
+
+  TC: `PROD:MANUAL_LEVERAGE_LIMIT`
 - A drawn plan's panel has **Open position…**, which opens the entry form
   with the drawing's side, TP1, SL and timeout. Only TP1 becomes the
   position's take profit; further TP lines are drawing aids.
@@ -1219,7 +1234,9 @@ TC: `BOTH:MANUAL_POSITION_PLAN_ONLY`
   timeframe pickers; drawing, measuring and indicators open from a
   right-click on the chart's plot:
   - **Long here** / **Short here** draw a plan with its entry at the
-    right-clicked price and bar (shown in the menu).
+    right-clicked price and bar (shown in the menu): one take profit 4% in
+    the plan's favor, the stop loss 1% against it, and a timeout 24 bars
+    later. More take profits can be added from the plan's panel.
   - **Measure** starts the measure tool; a chip shows while it waits for its
     two points, and Esc or the chip's close button leaves it.
   - **Add indicator…** opens the indicator picker (also from the dashboard

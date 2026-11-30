@@ -29,6 +29,7 @@ export const systemEndpoints = {
     plan: `${SYSTEM_API}/manual/plan`,
     rules: `${SYSTEM_API}/manual/rules`,
     diagnostics: `${SYSTEM_API}/manual/diagnostics`,
+    leverage: `${SYSTEM_API}/manual/leverage`,
   },
   coin: {
     metadata: `${SYSTEM_API}/coin/metadata`,

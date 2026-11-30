@@ -19,6 +19,7 @@ import ManualPositionFields, { type ManualPositionForm } from "./ManualPositionF
 import ManualRulesEditor from "./ManualRulesEditor";
 import ManualTradeSummary from "./ManualTradeSummary";
 import ManualTriggerFields, { type ManualEntryWhen, type ManualTriggerForm } from "./ManualTriggerFields";
+import { useLeverageLimit } from "./useLeverageLimit";
 import { openManualPosition, useManualDryRun, type ManualPositionDraft } from "./useManualPosition";
 import type { PendingEntryDraft } from "./usePendingEntries";
 
@@ -121,6 +122,8 @@ export default function ManualPositionDialog({
   const [failure, setFailure] = useState<string | null>(null);
 
   const account = state.accounts.find((item) => item.slug === form.account);
+  // PROD:MANUAL_LEVERAGE_LIMIT — a hint and a "use max" button; nothing is blocked.
+  const leverageLimit = useLeverageLimit(symbol, form.account, state.config.tradingMode === "futures");
   const update = (patch: Partial<ManualPositionForm>) => {
     setConfirming(false);
     setFailure(null);
@@ -276,7 +279,13 @@ export default function ManualPositionDialog({
               when={when}
               window={{ from: plan.t, to: plan.end }}
             />
-            <ManualPositionFields form={form} onChange={update} state={state} />
+            <ManualPositionFields
+              form={form}
+              leverage={leverageLimit}
+              onChange={update}
+              state={state}
+              symbol={symbol}
+            />
             {account && (
               <ManualRulesEditor movePct={movePct} onChange={setTrading} trading={trading} />
             )}
