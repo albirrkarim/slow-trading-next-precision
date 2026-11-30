@@ -27,13 +27,14 @@ by trading cycles.
 TC: `PROD:INSTANCE_IP_STORAGE`
 
 The operator's chart workspace is one file, `prod/layout.json`, in compact
-JSON with three sections:
+JSON with four sections:
 
 ```json
 { "v": 1,
   "grid": { "c": 2, "r": 2, "p": [{ "s": "SOL", "m": "FUTURES", "i": "5m", "ax": 1 }] },
   "ind": { "v": 1, "lb": 0, "p": {}, "w": [], "t": [], "m": [] },
-  "draw": { "SOL": { "plans": [], "measures": [] } } }
+  "draw": { "SOL": { "plans": [], "measures": [] } },
+  "entry": { "a": "2", "vp": 1, "s": { "2": { "m": 15, "l": 5 } } } }
 ```
 
 - `grid`: the `/live` grid, columns `c` and rows `r` (at most 4 × 3), and
@@ -49,10 +50,18 @@ JSON with three sections:
   Only a plan's stored fields are kept (`id`, `side`, `t`, `end`, `entry`,
   `sl`, `tp`); a coin without drawings is removed; at most 100 plans and 100
   measurements are kept per coin.
+- `entry`: the `/live` entry form's last used choices, saved after a
+  successful Open or Arm: the account `a`, `vp: 1` when "Close on the next
+  volatility point" was ticked, and per account slug the margin `m` (USDT)
+  and leverage `l` (1–125) used last. The form opens on that account with
+  its last size; switching to another account brings that account's last
+  size, or its usual one from its Trading settings if it has none. It is
+  kept on the server only (entering needs a sign-in). TC:
+  `PROD:MANUAL_ENTRY_PREFERENCES`
 
 `GET /api/system/layout` returns the file as `{ layout }`; `PUT` takes a
-change to one or more sections, `{ grid?, ind?, draw?: { symbol, plans,
-measures } }`, where `draw` replaces only that coin. Anything malformed is
+change to one or more sections, `{ grid?, ind?, entry?, draw?: { symbol,
+plans, measures } }`, where `draw` replaces only that coin. Anything malformed is
 dropped on save, and a grid or list that is not usable leaves the stored one.
 The file is not mode-specific: sandbox and live show the same workspace.
 

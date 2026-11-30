@@ -6,9 +6,10 @@ import type { LayoutPatch } from "@/lib/system/utils/ui/layout-file";
 
 /**
  * PROD:LAYOUT_STORAGE — the operator's chart workspace (`prod/layout.json`).
- * GET returns `{ layout: { v, grid?, ind?, draw } }`. PUT takes a change to
- * one or more sections, `{ grid?, ind?, draw?: { symbol, plans, measures } }`
- * (`draw` replaces one coin's drawings), and returns the stored layout.
+ * GET returns `{ layout: { v, grid?, ind?, draw, entry? } }`. PUT takes a
+ * change to one or more sections, `{ grid?, ind?, entry?, draw?: { symbol,
+ * plans, measures } }` (`draw` replaces one coin's drawings), and returns the
+ * stored layout.
  */
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   try {
@@ -22,6 +23,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       const patch: LayoutPatch = {};
       if (body.grid !== undefined) patch.grid = body.grid;
       if (body.ind !== undefined) patch.ind = body.ind;
+      if (body.entry !== undefined) patch.entry = body.entry;
       if (body.draw !== undefined) {
         const symbol = String(body.draw?.symbol ?? "").trim().toUpperCase().replace(/_?USDT$/, "");
         if (!/^[A-Z0-9]{1,20}$/.test(symbol)) {
@@ -31,7 +33,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         patch.draw = { measures: body.draw.measures, plans: body.draw.plans, symbol };
       }
       if (Object.keys(patch).length === 0) {
-        res.status(400).json({ error: "Nothing to save: send grid, ind or draw." });
+        res.status(400).json({ error: "Nothing to save: send grid, ind, entry or draw." });
         return;
       }
       res.status(200).json({ layout: await runtimeLayout.update(patch) });

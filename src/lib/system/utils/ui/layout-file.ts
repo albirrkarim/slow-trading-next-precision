@@ -9,7 +9,8 @@
  * { "v": 1,
  *   "grid": { "c": 2, "r": 2, "p": [{ "s": "SOL", "m": "FUTURES", "i": "5m", "ax": 1 }] },
  *   "ind": { "v": 1, "w": [], "t": [], "m": [] },
- *   "draw": { "SOL": { "plans": [], "measures": [] } } }
+ *   "draw": { "SOL": { "plans": [], "measures": [] } },
+ *   "entry": { "a": "2", "vp": 1, "s": { "2": { "m": 15, "l": 5 } } } }
  * ```
  */
 import chartIndicators from "./chart-indicators";
@@ -40,6 +41,19 @@ export interface StoredGrid {
   p: StoredPane[];
 }
 
+/**
+ * The /live entry form's last used choices: the account, the
+ * close-on-next-volatility-point exit, and margin and leverage per account.
+ */
+export interface StoredEntry {
+  /** Account slug. */
+  a?: string;
+  /** 1 when "Close on the next volatility point" was ticked. */
+  vp?: 1;
+  /** Margin (USDT) and leverage last used, per account slug. */
+  s?: Record<string, { m: number; l: number }>;
+}
+
 /** The indicator list in its compact stored form. */
 export type StoredIndicators = ReturnType<typeof chartIndicators.stored.encode>;
 
@@ -48,6 +62,7 @@ export interface LayoutFile {
   grid?: StoredGrid;
   ind?: StoredIndicators;
   draw: LiveDrawings;
+  entry?: StoredEntry;
 }
 
 /** A change to one or more sections; `draw` replaces one coin's drawings. */
@@ -55,6 +70,7 @@ export interface LayoutPatch {
   grid?: unknown;
   ind?: unknown;
   draw?: { symbol: string; plans?: unknown; measures?: unknown };
+  entry?: unknown;
 }
 
 function clamp(value: unknown, max: number): number {
@@ -86,6 +102,29 @@ function normalizeGrid(raw: unknown): StoredGrid | undefined {
   return { c: clamp(item.c, MAX_COLUMNS), p: panes, r: clamp(item.r, MAX_ROWS) };
 }
 
+const SLUG = /^[\w-]{1,64}$/;
+
+/** The entry form's choices, cleaned; undefined when nothing usable is left. */
+function normalizeEntry(raw: unknown): StoredEntry | undefined {
+  const item = (raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {}) as Record<string, unknown>;
+  const sizes: Record<string, { m: number; l: number }> = {};
+  const rawSizes = item.s && typeof item.s === "object" && !Array.isArray(item.s) ? item.s : {};
+  for (const [slug, value] of Object.entries(rawSizes as Record<string, unknown>)) {
+    const size = (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
+    const margin = Number(size.m);
+    const leverage = Number(size.l);
+    if (SLUG.test(slug) && Number.isFinite(margin) && margin > 0 && Number.isInteger(leverage) && leverage >= 1 && leverage <= 125) {
+      sizes[slug] = { l: leverage, m: margin };
+    }
+  }
+  const entry: StoredEntry = {
+    ...(typeof item.a === "string" && SLUG.test(item.a) ? { a: item.a } : {}),
+    ...(item.vp === 1 ? { vp: 1 as const } : {}),
+    ...(Object.keys(sizes).length > 0 ? { s: sizes } : {}),
+  };
+  return Object.keys(entry).length > 0 ? entry : undefined;
+}
+
 /** The indicator list cleaned to its stored form, or undefined when `raw` is not one. */
 function normalizeIndicators(raw: unknown): StoredIndicators | undefined {
   return chartIndicators.stored.isStored(raw)
@@ -98,11 +137,13 @@ function normalize(raw: unknown): LayoutFile {
   const item = (raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {}) as Record<string, unknown>;
   const grid = normalizeGrid(item.grid);
   const ind = normalizeIndicators(item.ind);
+  const entry = normalizeEntry(item.entry);
   return {
     v: 1,
     ...(grid ? { grid } : {}),
     ...(ind ? { ind } : {}),
     draw: liveDrawings.normalize(item.draw),
+    ...(entry ? { entry } : {}),
   };
 }
 
@@ -135,6 +176,9 @@ function apply(layout: LayoutFile, patch: LayoutPatch): LayoutFile {
   if (grid) next = { ...next, grid };
   const ind = patch.ind === undefined ? undefined : normalizeIndicators(patch.ind);
   if (ind) next = { ...next, ind };
+  // The entry choices are replaced whole; an unusable one leaves the stored one.
+  const entry = patch.entry === undefined ? undefined : normalizeEntry(patch.entry);
+  if (entry) next = { ...next, entry };
   if (patch.draw) {
     next = withCoin(next, patch.draw.symbol, {
       measures: patch.draw.measures as never,
@@ -148,6 +192,7 @@ const layoutFile = {
   EMPTY: { draw: {}, v: 1 } as LayoutFile,
   apply,
   fromLegacy,
+  entry: { normalize: normalizeEntry },
   grid: { normalize: normalizeGrid },
   indicators: { normalize: normalizeIndicators },
   normalize,

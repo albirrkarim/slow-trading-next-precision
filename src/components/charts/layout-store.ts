@@ -4,7 +4,7 @@ import axios from "axios";
 
 import { endpoints } from "@/components/endpoints";
 import chartIndicators, { type ChartIndicatorsConfig } from "@/lib/system/utils/ui/chart-indicators";
-import layoutFile, { type LayoutPatch, type StoredGrid } from "@/lib/system/utils/ui/layout-file";
+import layoutFile, { type LayoutPatch, type StoredEntry, type StoredGrid } from "@/lib/system/utils/ui/layout-file";
 import liveDrawings, { type CoinDrawings, type LiveDrawings } from "@/lib/system/utils/ui/live-drawings";
 
 // PROD:LAYOUT_STORAGE — one store for the operator's chart workspace: the
@@ -28,9 +28,11 @@ export interface ChartLayout {
   ind: ChartIndicatorsConfig;
   /** The /live drawings, per coin. */
   draw: LiveDrawings;
+  /** The /live entry form's last used account, size and exit choice; null until one was saved. */
+  entry: StoredEntry | null;
 }
 
-const SERVER_SNAPSHOT: ChartLayout = { draw: {}, grid: null, ind: chartIndicators.DEFAULT };
+const SERVER_SNAPSHOT: ChartLayout = { draw: {}, entry: null, grid: null, ind: chartIndicators.DEFAULT };
 
 let state: ChartLayout | null = null;
 let storedOn: "server" | "browser" | null = null;
@@ -86,16 +88,23 @@ function clearBrowser(): void {
 function snapshot(): ChartLayout {
   if (!state) {
     const browser = readBrowser();
-    state = { draw: browser.draw, grid: browser.grid, ind: browser.ind ?? chartIndicators.DEFAULT };
+    // The entry form's choices are only kept on the server: entering needs a sign-in.
+    state = { draw: browser.draw, entry: null, grid: browser.grid, ind: browser.ind ?? chartIndicators.DEFAULT };
   }
   return state;
 }
 
 /** The server's stored layout, as the charts use it. */
-function fromServer(raw: unknown): { grid: StoredGrid | null; ind: ChartIndicatorsConfig | undefined; draw: LiveDrawings } {
+function fromServer(raw: unknown): {
+  grid: StoredGrid | null;
+  ind: ChartIndicatorsConfig | undefined;
+  draw: LiveDrawings;
+  entry: StoredEntry | null;
+} {
   const file = layoutFile.normalize(raw);
   return {
     draw: file.draw,
+    entry: file.entry ?? null,
     grid: file.grid ?? null,
     ind: file.ind ? chartIndicators.stored.decode(file.ind) : undefined,
   };
@@ -135,6 +144,7 @@ async function load(): Promise<void> {
     if (!server.ind && browser.ind) moves.push({ ind: chartIndicators.stored.encode(browser.ind) });
     state = {
       draw,
+      entry: server.entry,
       grid: server.grid ?? browser.grid,
       ind: server.ind ?? browser.ind ?? chartIndicators.DEFAULT,
     };
@@ -161,7 +171,12 @@ async function refresh(): Promise<void> {
     const res = await axios.get<{ layout: unknown }>(endpoints.system.layout);
     if (pending.size > 0) return;
     const server = fromServer(res.data.layout);
-    state = { draw: server.draw, grid: server.grid ?? snapshot().grid, ind: server.ind ?? snapshot().ind };
+    state = {
+      draw: server.draw,
+      entry: server.entry ?? snapshot().entry,
+      grid: server.grid ?? snapshot().grid,
+      ind: server.ind ?? snapshot().ind,
+    };
     notify();
   } catch {
     // Keep what is shown.
@@ -216,10 +231,18 @@ function setDrawings(coin: string, drawings: CoinDrawings): void {
   save(`draw:${coin}`, () => drawPatch(coin), () => writeJson(DRAW_KEY, snapshot().draw));
 }
 
+/** Remembers the entry form's choices (server only; kept for this page while signed out). */
+function setEntry(entry: StoredEntry): void {
+  state = { ...snapshot(), entry };
+  notify();
+  save("entry", () => ({ entry: snapshot().entry ?? undefined }), () => undefined);
+}
+
 /** The chart workspace store: read with `useSyncExternalStore(subscribe, …)`, change by section. */
 const layoutStore = {
   SERVER_SNAPSHOT,
   drawings: { set: setDrawings },
+  entry: { set: setEntry },
   ensureLoaded,
   grid: { set: setGrid },
   indicators: { set: setIndicators },

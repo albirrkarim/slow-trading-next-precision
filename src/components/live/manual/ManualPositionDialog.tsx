@@ -3,6 +3,7 @@
 import { Alert, Box, Button, CircularProgress, Typography } from "@mui/material";
 import { useMemo, useState } from "react";
 
+import layoutStore from "@/components/charts/layout-store";
 import TradingLivePreview from "@/components/dashboard/entry/TradingLivePreview";
 import { selectAccountPreviewState } from "@/components/settings/Trading/TradingSettingsPreview";
 import DialogBlur from "@/components/ui/DialogBlur";
@@ -35,6 +36,16 @@ function sizeDefaults(trading: RuntimeAccountTradingConfig): Pick<ManualPosition
     leverage: String(trading.exactLeverage || trading.maxLeverage || 1),
     margin: String(trading.maxEntryMargin && trading.maxEntryMargin > 0 ? trading.maxEntryMargin : 10),
   };
+}
+
+/**
+ * PROD:MANUAL_ENTRY_PREFERENCES — the margin and leverage last used with this
+ * account, else its usual ones from its Trading settings.
+ */
+function sizeFor(account: { slug: string; trading: RuntimeAccountTradingConfig } | undefined): Pick<ManualPositionForm, "leverage" | "margin"> {
+  const last = account && layoutStore.snapshot().entry?.s?.[account.slug];
+  if (last) return { leverage: String(last.l), margin: String(last.m) };
+  return sizeDefaults(account?.trading ?? ({} as RuntimeAccountTradingConfig));
 }
 
 /** A number ≥ 0 from a form field, else undefined. */
@@ -77,17 +88,20 @@ export default function ManualPositionDialog({
   onArmed: () => void;
 }) {
   const isLive = state.activeMode === "live";
-  const firstAccount = state.accounts[0];
+  // PROD:MANUAL_ENTRY_PREFERENCES — the form starts from the last entry's
+  // account, size and next-volatility-point choice, saved on the server.
+  const [remembered] = useState(() => layoutStore.snapshot().entry);
+  const firstAccount = state.accounts.find((item) => item.slug === remembered?.a) ?? state.accounts[0];
   const [openedAt] = useState(() => Date.now());
   const [form, setForm] = useState<ManualPositionForm>(() => ({
     account: firstAccount?.slug ?? "",
     direction: plan.side,
-    exitOnNextVPoint: false,
+    exitOnNextVPoint: remembered?.vp === 1,
     notes: "",
     sl: plan.sl.toFixed(decimals),
     timeoutHours: plan.end > openedAt ? ((plan.end - openedAt) / HOUR_MS).toFixed(1) : "",
     tp: plan.tp[0].toFixed(decimals),
-    ...sizeDefaults(firstAccount?.trading ?? ({} as RuntimeAccountTradingConfig)),
+    ...sizeFor(firstAccount),
   }));
   // BOTH:MANUAL_POSITION_PLAN_ONLY — averaging and every exit rule start off.
   const [trading, setTrading] = useState<RuntimeAccountTradingConfig>(() =>
@@ -114,7 +128,7 @@ export default function ManualPositionDialog({
     const next = patch.account && state.accounts.find((item) => item.slug === patch.account);
     if (next && patch.account !== form.account) {
       setTrading(manualPosition.config.defaults(next.trading));
-      setForm((current) => ({ ...current, ...patch, ...sizeDefaults(next.trading) }));
+      setForm((current) => ({ ...current, ...patch, ...sizeFor(next) }));
       return;
     }
     setForm((current) => ({ ...current, ...patch }));
@@ -173,6 +187,17 @@ export default function ManualPositionDialog({
   const noStop =
     !positive(form.sl) && !(Number(trading.stopLossUSDT) > 0) && !(Number(trading.stopLossPercent) > 0);
 
+  /** Remembers this entry's account, size and vPoint exit for the next one. */
+  const remember = () => {
+    if (!draft) return;
+    const previous = layoutStore.snapshot().entry;
+    layoutStore.entry.set({
+      a: draft.account,
+      s: { ...previous?.s, [draft.account]: { l: draft.leverage, m: draft.marginUsdt } },
+      ...(draft.exitOnNextVPoint ? { vp: 1 as const } : {}),
+    });
+  };
+
   const submit = async () => {
     if (!draft || (armed && !armDraft)) return;
     if (isLive && !confirming) {
@@ -186,7 +211,10 @@ export default function ManualPositionDialog({
       setSubmitting(false);
       setConfirming(false);
       if (error) setFailure(error);
-      else onArmed();
+      else {
+        remember();
+        onArmed();
+      }
       return;
     }
     // The timeout counts from the moment of the order, not from when the form opened.
@@ -196,8 +224,10 @@ export default function ManualPositionDialog({
     });
     setSubmitting(false);
     setConfirming(false);
-    if (outcome.executed) onOpened(outcome);
-    else setFailure(outcome.blockReason ?? "The position was not opened.");
+    if (outcome.executed) {
+      remember();
+      onOpened(outcome);
+    } else setFailure(outcome.blockReason ?? "The position was not opened.");
   };
 
   const blocked = armed ? !armDraft : !draft || Boolean(dryRun.outcome?.blockReason);

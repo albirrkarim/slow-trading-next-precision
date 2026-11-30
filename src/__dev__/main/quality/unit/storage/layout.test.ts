@@ -57,6 +57,22 @@ describe("chart layout file", () => {
     expect(layoutFile.apply(base, { grid: { p: [] } }).grid).toEqual(GRID);
   });
 
+  it("keeps the entry form's last account, sizes per account and vPoint exit", () => {
+    // PROD:MANUAL_ENTRY_PREFERENCES
+    const entry = { a: "2", vp: 1, s: { "2": { m: 15, l: 5 }, "1": { m: 10, l: 3 } } };
+    const file = layoutFile.normalize({ entry });
+    expect(file.entry).toEqual(entry);
+    // Unusable sizes and slugs are dropped; nothing usable leaves no section.
+    expect(
+      layoutFile.entry.normalize({ a: "bad slug!", vp: true, s: { "2": { m: 0, l: 5 }, "3": { m: 5, l: 200 }, "4": { m: 8, l: 2 } } }),
+    ).toEqual({ s: { "4": { m: 8, l: 2 } } });
+    expect(layoutFile.normalize({ entry: { a: "" } }).entry).toBeUndefined();
+    // A change replaces the section whole and leaves the others.
+    const next = layoutFile.apply(layoutFile.normalize({ entry, grid: GRID }), { entry: { a: "1", s: { "1": { m: 20, l: 4 } } } });
+    expect(next.entry).toEqual({ a: "1", s: { "1": { m: 20, l: 4 } } });
+    expect(next.grid).toEqual(GRID);
+  });
+
   it("folds the older files in on the first write and removes them", async () => {
     await fs.outputJSON(storageFiles.prod.legacyChartIndicators, IND);
     await fs.outputJSON(storageFiles.prod.legacyLiveDrawings, { SOL: { measures: [], plans: [PLAN] } });
