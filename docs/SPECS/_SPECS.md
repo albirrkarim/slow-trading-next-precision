@@ -47,8 +47,9 @@ sandbox, and live. The spec sections map to these roots:
 
 Diagrams: the Penpot file [Trading](https://design.penpot.app/?screen=workspace&team-id=ddb7145f-a1be-80bb-8008-68c80eb73435&file-id=7d3e61e0-34c6-81f6-8009-04e11f356938&page-id=7d3e61e0-34c6-81f6-8009-04e11f356939&layout=layers) draws the automatic trading
 architecture (inputs, adapters, engine stages, decision pipelines, outputs)
-and the proposed manual trading design. Update it when the stages or the
-pipelines change.
+and manual trading as built (alerts, the `/live` workspace, the manual
+passes, the position JSON). Update it when the stages or the pipelines
+change.
 
 Tests live under `src/__dev__/main/quality/` (`unit/`, `specs/`, `ui/`,
 `precision/`). TC markers are still written in source and test files.

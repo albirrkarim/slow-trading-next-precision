@@ -66,6 +66,14 @@ function normalizeCondition(raw: unknown): ManualAlertCondition | undefined {
     if (min === undefined || min < 0) return undefined;
     return { k: "vpoint", min: Math.floor(min), ...(raw.side === "T" || raw.side === "B" ? { side: raw.side } : {}) };
   }
+  if (raw.k === "vnew") {
+    const min = finite(raw.min);
+    return {
+      k: "vnew",
+      ...(min !== undefined && min >= 1 ? { min: Math.floor(min) } : {}),
+      ...(raw.side === "T" || raw.side === "B" ? { side: raw.side } : {}),
+    };
+  }
   if (raw.k === "vmove") {
     const pct = finite(raw.pct);
     if (pct === undefined || pct < 0) return undefined;
@@ -138,7 +146,12 @@ function normalizeVPointSource(raw: unknown): ManualAlertVPointSource | undefine
 
 /** Whether the rule reads the coin's latest volatility point. */
 function usesVPoints(rule: ManualAlertRule): boolean {
-  return rule.if.some((condition) => condition.k === "vpoint" || condition.k === "vmove");
+  return rule.if.some((condition) => condition.k === "vpoint" || condition.k === "vmove" || condition.k === "vnew");
+}
+
+/** Whether the rule checks for a new volatility point. */
+function usesNewPoints(rule: ManualAlertRule): boolean {
+  return rule.if.some((condition) => condition.k === "vnew");
 }
 
 /** Whether the rule reads the moves since the latest volatility point. */
@@ -235,7 +248,21 @@ function describeCondition(condition: ManualAlertCondition, list: FeatureIndicat
     return `${condition.tf} candle volume at least ${condition.x}× the 20-candle average`;
   }
   const side = condition.side === "T" ? " top" : condition.side === "B" ? " bottom" : "";
+  if (condition.k === "vnew") {
+    return `new${side} volatility point formed${condition.min ? ` at level ${condition.min} or beyond` : ""}`;
+  }
   return `latest${side} volatility point at level ${condition.min} or beyond`;
+}
+
+/** "11/30 04:15 UTC" — a time in a message, the same in every time zone. */
+function utc(ms: number): string {
+  const iso = new Date(ms).toISOString();
+  return `${iso.slice(5, 7)}/${iso.slice(8, 10)} ${iso.slice(11, 16)} UTC`;
+}
+
+/** "top, level 3" — the latest point's side and level in words. */
+function describePoint(point: NonNullable<ManualAlertSnapshot["vPoint"]>): string {
+  return `${point.l === "T" ? "top" : "bottom"}, level ${Math.abs(point.lvl)}`;
 }
 
 /** Whether one condition holds; undefined while its indicator has no reading. */
@@ -272,8 +299,13 @@ function conditionMet(
     return candle.vol >= condition.x * candle.avgVol;
   }
   if (!snapshot.vPoint) return undefined;
+  if (condition.k === "vnew") {
+    // No reading while the runner has not compared the point with the one before it.
+    if (snapshot.vPoint.isNew === undefined) return undefined;
+    if (!snapshot.vPoint.isNew) return false;
+  }
   if (condition.side && snapshot.vPoint.l !== condition.side) return false;
-  return Math.abs(snapshot.vPoint.lvl) >= condition.min;
+  return Math.abs(snapshot.vPoint.lvl) >= (condition.min ?? 0);
 }
 
 /** What a condition reads right now, in words; undefined without a reading. */
@@ -290,9 +322,17 @@ function reading(
     const level = levelPrice(condition, list, snapshot.ind);
     return level === undefined ? undefined : `level ${Number(level.toPrecision(6))}`;
   }
-  if (condition.k === "vpoint") {
+  if (condition.k === "vpoint") return snapshot.vPoint && describePoint(snapshot.vPoint);
+  if (condition.k === "vnew") {
     const point = snapshot.vPoint;
-    return point && `${point.l === "T" ? "top" : "bottom"}, level ${Math.abs(point.lvl)}`;
+    if (!point) return undefined;
+    return [
+      `latest point: ${describePoint(point)}`,
+      point.p !== undefined && `price ${Number(point.p.toPrecision(6))}`,
+      point.t !== undefined && utc(point.t),
+    ]
+      .filter(Boolean)
+      .join(", ");
   }
   if (condition.k === "candle") {
     const body = snapshot.candles?.[condition.tf]?.body;
@@ -319,10 +359,15 @@ function evaluate(
     return {
       met: conditionMet(condition, list, snapshot),
       ...(now ? { now } : {}),
-      // A move's or candle's reading goes into the message too, to show the size.
+      // A move's or candle's reading goes into the message too, to show the size;
+      // a new point's, to say which point it is.
       text:
         describeCondition(condition, list) +
-        (now && (condition.k === "vmove" || condition.k === "candle" || condition.k === "volume") ? ` (now ${now})` : ""),
+        (now && (condition.k === "vmove" || condition.k === "candle" || condition.k === "volume")
+          ? ` (now ${now})`
+          : now && condition.k === "vnew"
+            ? ` (${now})`
+            : ""),
     };
   });
   const held = parts.map((part) => part.met === true);
@@ -406,6 +451,7 @@ const alertRules = {
   resolvePlan,
   shouldNotify,
   usesMoves,
+  usesNewPoints,
   usesVPoints,
 } as const;
 

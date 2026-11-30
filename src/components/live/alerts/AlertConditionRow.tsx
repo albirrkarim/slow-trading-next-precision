@@ -34,6 +34,10 @@ const KIND: Record<Kind, { label: string; info: string }> = {
     info: "The ↑ and ↓ numbers on the chart's newest volatility point: the largest rise or drop of the price away from that point since it formed, as a percent of the point's price. They only grow, and restart at 0 when a new point forms.",
     label: "Move since volatility point",
   },
+  vnew: {
+    info: "True once for each new volatility point of the coin: on the check that first sees it, within about a minute of the point being confirmed (after the price has pulled back by the retrace percent, so not at the exact top or bottom). Side limits it to tops or to bottoms; a level skips points below it. A point that was already there when the rule was added does not count.",
+    label: "New volatility point",
+  },
   vpoint: {
     info: "True while the coin's latest volatility point is at this level or beyond. The level counts points in a row in the same direction (T3 is the third top in a row). Side limits it to tops or to bottoms.",
     label: "Volatility point level",
@@ -43,7 +47,7 @@ const KIND: Record<Kind, { label: string; info: string }> = {
     label: "Volume spike",
   },
 };
-const KINDS: Kind[] = ["price", "trend", "vpoint", "vmove", "candle", "volume"];
+const KINDS: Kind[] = ["price", "trend", "vnew", "vpoint", "vmove", "candle", "volume"];
 
 /** Fields that share the row's free width without collapsing. */
 const GROW = { flex: 1, minWidth: 130 } as const;
@@ -57,6 +61,7 @@ export function newCondition(kind: Kind, list: FeatureIndicatorConfig[]): Manual
   if (kind === "vmove") return { dir: "down", k: "vmove", op: "gte", pct: 2 };
   if (kind === "candle") return { dir: "any", k: "candle", pct: 1.5, tf: "5m" };
   if (kind === "volume") return { k: "volume", tf: "5m", x: 3 };
+  if (kind === "vnew") return { k: "vnew" };
   return { k: "vpoint", min: 3 };
 }
 
@@ -183,6 +188,37 @@ export default function AlertConditionRow({
               value={condition}
             />
           </Box>
+        </>
+      )}
+      {condition.k === "vnew" && (
+        <>
+          <TextField
+            label="Side"
+            onChange={(event) => {
+              const side = event.target.value as "T" | "B" | "any";
+              onChange({ k: "vnew", ...(condition.min ? { min: condition.min } : {}), ...(side === "any" ? {} : { side }) });
+            }}
+            select
+            size="small"
+            sx={GROW}
+            value={condition.side ?? "any"}
+          >
+            <MenuItem value="any">top or bottom</MenuItem>
+            <MenuItem value="T">top</MenuItem>
+            <MenuItem value="B">bottom</MenuItem>
+          </TextField>
+          <TextField
+            label="Level at least"
+            onChange={(event) => {
+              const min = Math.max(0, Math.floor(Number(event.target.value) || 0));
+              onChange({ k: "vnew", ...(min ? { min } : {}), ...(condition.side ? { side: condition.side } : {}) });
+            }}
+            placeholder="any"
+            size="small"
+            slotProps={{ htmlInput: { inputMode: "numeric" }, inputLabel: { shrink: true } }}
+            sx={{ width: 120 }}
+            value={condition.min ?? ""}
+          />
         </>
       )}
       {condition.k === "vpoint" && (

@@ -9,6 +9,7 @@ import vpoints, { type PredictorMemory } from "../utils/vpoints";
 
 import type {
   ManualAlertMoveState,
+  ManualAlertSeenPoint,
   ManualAlertVPointSource,
   ManualAlertVPointState,
 } from "./types";
@@ -136,12 +137,43 @@ function advanceMove(params: {
   return state;
 }
 
+/** Where a coin's points are read from, as one string: the engine's stored points, or the fresh thresholds. */
+function sourceKey(source: ManualAlertVPointSource | undefined): string {
+  return source ? keyOf(source) : "stored";
+}
+
+/**
+ * Whether `point` is new since the previous check, and what to remember for
+ * the next one. New means another point than the one seen last, with a later
+ * pivot time, read from the same source. The first point seen for a coin, or
+ * the first after the source changed, only sets the baseline: a point that
+ * was already there is never reported as new. Without a point the memory is
+ * kept as it was.
+ */
+function seeNew(params: {
+  state: ManualAlertSeenPoint | undefined;
+  point: { id: string; t: number } | undefined;
+  /** `sourceKey` of where the point was read from. */
+  key: string;
+}): { isNew: boolean; state: ManualAlertSeenPoint | undefined } {
+  const { key, point } = params;
+  const state = params.state?.key === key ? params.state : undefined;
+  if (!point) return { isNew: false, state };
+  if (state?.id === point.id) return { isNew: false, state };
+  return {
+    // An earlier pivot than the one seen last means the list was rewound, not a new point.
+    isNew: state ? point.t > state.t : false,
+    state: { id: point.id, key, t: point.t },
+  };
+}
+
 const alertVPoints = {
   INTERVAL,
   advance,
   fromMs,
   keyOf,
   move: { advance: advanceMove, fromMs: moveFromMs },
+  seen: { advance: seeNew, sourceKey },
 } as const;
 
 export default alertVPoints;

@@ -34,6 +34,11 @@ export type ManualAlertCondition =
   /** The coin's latest stored volatility point has reached an absolute level. */
   | { k: "vpoint"; min: number; side?: "T" | "B" }
   /**
+   * A new volatility point formed: true on the one check that first sees it.
+   * Optionally only a top or a bottom, and only at level `min` or beyond.
+   */
+  | { k: "vnew"; min?: number; side?: "T" | "B" }
+  /**
    * How far the price has moved away from the latest volatility point since
    * it formed: its largest rise (`up`) or drop (`down`), percent of the
    * point's price, at least (`gte`) or at most (`lte`) `pct`.
@@ -130,6 +135,18 @@ export interface ManualAlertMoveState {
   t: number;
 }
 
+/**
+ * The latest volatility point one coin's "new point" checks have seen, so
+ * the next check can tell a new one from it.
+ */
+export interface ManualAlertSeenPoint {
+  id: string;
+  /** Pivot time, ms. */
+  t: number;
+  /** Where it was read from (`stored`, or the fresh thresholds); another source starts over. */
+  key: string;
+}
+
 /** Everything the operator configures, persisted in `alerts.json`. */
 export interface ManualAlertConfig {
   /** The operator's own indicator instances, each on a fixed timeframe. */
@@ -151,6 +168,8 @@ export interface ManualAlertState {
   vp?: Record<string, ManualAlertVPointState>;
   /** Moves since the latest volatility point, per symbol. */
   mv?: Record<string, ManualAlertMoveState>;
+  /** Latest volatility point seen by the "new point" checks, per symbol. */
+  vn?: Record<string, ManualAlertSeenPoint>;
 }
 
 /** What a rule is evaluated against at one moment. */
@@ -160,8 +179,20 @@ export interface ManualAlertSnapshot {
   /**
    * Latest volatility point of the coin, when one is known. `up`/`down` are
    * its largest moves since it formed, present when a rule reads them.
+   * `isNew` is present when a rule checks for a new point: true on the check
+   * that first sees this point.
    */
-  vPoint?: { l: "T" | "B"; lvl: number; up?: number; down?: number };
+  vPoint?: {
+    l: "T" | "B";
+    lvl: number;
+    /** Price. */
+    p?: number;
+    /** Pivot time, ms. */
+    t?: number;
+    isNew?: boolean;
+    up?: number;
+    down?: number;
+  };
   /** The latest closed candle per timeframe, present for the timeframes a rule reads. */
   candles?: Partial<Record<ManualAlertCandleTf, ManualAlertCandle>>;
 }

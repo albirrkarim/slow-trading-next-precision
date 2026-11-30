@@ -229,6 +229,8 @@ Conditions:
   or a VWAP optionally ± a number of σ);
 - the coin's latest stored volatility point has reached an absolute level,
   optionally on one side;
+- **new volatility point:** a new volatility point of the coin formed,
+  optionally only a top or a bottom, and only at an absolute level or beyond;
 - the price's largest rise, or largest drop, away from the coin's latest
   volatility point since it formed is at least, or at most, a percent of
   the point's price.
@@ -251,6 +253,23 @@ not met.
 
 TC: `PROD:MANUAL_ALERT_CANDLE`
 
+**New volatility point.** The check holds on the one check that first sees
+a new point, so it notifies once per point, within about a minute of the
+point being confirmed (after the retrace, not at the exact extreme). The
+runner remembers the latest point it saw per coin (`vn` in
+`alerts-state.json`: its id, pivot time and source). A point is new when its
+id differs from the remembered one and its pivot time is later. The first
+point seen for a coin only sets that memory, so a point that already existed
+when the rule was added does not notify; the same holds after the volatility
+point source or its thresholds change, and when the list is rewound to an
+earlier point. A point that formed while the server was down notifies on the
+first check after it is back. A failed read keeps the memory. The message
+names the point: side, level, price and pivot time (UTC). The rule's
+cooldown still applies, so two points closer together than the cooldown send
+one message.
+
+TC: `PROD:MANUAL_ALERT_NEW_VPOINT`
+
 **Move since the volatility point.** These are the `↑` and `↓` numbers the
 chart shows on a coin's newest point. The alert runner counts them itself:
 the closes of the 5m candles after the point's own candle, plus the price at
@@ -261,7 +280,7 @@ check has no reading, and counts as not met, while the coin has no
 volatility point. Combine it with the level check in an `all` rule to name
 the side or level of the point.
 
-**Volatility point source.** Both volatility-point conditions read the
+**Volatility point source.** The volatility-point conditions read the
 engine's stored points by default: only coins in Symbols, with the engine's
 thresholds. The operator can switch it to **Detect fresh** with their own
 move and retrace percentages (the same choice as the chart's Volatility

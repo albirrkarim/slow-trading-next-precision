@@ -212,6 +212,60 @@ describe("manual alert rules", () => {
     ]);
   });
 
+  // PROD:MANUAL_ALERT_NEW_VPOINT
+  it("holds once for each new volatility point, never for one that was already there", () => {
+    const top = { id: "T_1", t: 1_000 };
+    const bottom = { id: "B_2", t: 2_000 };
+    // The first point seen only sets the baseline.
+    const first = alertVPoints.seen.advance({ key: "stored", point: top, state: undefined });
+    expect(first).toEqual({ isNew: false, state: { id: "T_1", key: "stored", t: 1_000 } });
+    // The same point again is not new; the next point is, once.
+    expect(alertVPoints.seen.advance({ key: "stored", point: top, state: first.state }).isNew).toBe(false);
+    const second = alertVPoints.seen.advance({ key: "stored", point: bottom, state: first.state });
+    expect(second).toEqual({ isNew: true, state: { id: "B_2", key: "stored", t: 2_000 } });
+    expect(alertVPoints.seen.advance({ key: "stored", point: bottom, state: second.state }).isNew).toBe(false);
+    // A rewound list (an earlier pivot) and another source start over without firing.
+    expect(alertVPoints.seen.advance({ key: "stored", point: top, state: second.state })).toEqual({
+      isNew: false,
+      state: { id: "T_1", key: "stored", t: 1_000 },
+    });
+    expect(alertVPoints.seen.sourceKey(undefined)).toBe("stored");
+    expect(alertVPoints.seen.sourceKey({ mode: "fresh", move: 5, retrace: 1 })).toBe("5:1");
+    expect(alertVPoints.seen.advance({ key: "5:1", point: { id: "T_3", t: 3_000 }, state: second.state }).isNew).toBe(false);
+    // A failed read (no point) keeps the memory, so the point after it still counts.
+    expect(alertVPoints.seen.advance({ key: "stored", point: undefined, state: first.state })).toEqual({
+      isNew: false,
+      state: first.state,
+    });
+
+    const any = rule({ if: [{ k: "vnew" }] });
+    const point = { l: "B" as const, lvl: -3, p: 71.23456789, t: Date.UTC(2026, 10, 30, 4, 15) };
+    const fired = alertRules.evaluate(any, INDICATORS, snapshot({ vPoint: { ...point, isNew: true } }));
+    expect(fired.met).toBe(true);
+    expect(fired.parts[0].text).toBe(
+      "new volatility point formed (latest point: bottom, level 3, price 71.2346, 11/30 04:15 UTC)",
+    );
+    expect(alertRules.evaluate(any, INDICATORS, snapshot({ vPoint: { ...point, isNew: false } })).met).toBe(false);
+    // Not compared yet, or no point at all: no reading, so it never fires.
+    expect(alertRules.evaluate(any, INDICATORS, snapshot({ vPoint: point })).parts[0].met).toBeUndefined();
+    expect(alertRules.evaluate(any, INDICATORS, snapshot({ vPoint: undefined })).met).toBe(false);
+
+    // Side and level narrow which new points count.
+    const bigTop = rule({ if: [{ k: "vnew", min: 3, side: "T" }] });
+    expect(alertRules.describe.condition(bigTop.if[0], INDICATORS)).toBe("new top volatility point formed at level 3 or beyond");
+    expect(alertRules.evaluate(bigTop, INDICATORS, snapshot({ vPoint: { ...point, isNew: true } })).met).toBe(false);
+    expect(alertRules.evaluate(bigTop, INDICATORS, snapshot({ vPoint: { isNew: true, l: "T", lvl: 2 } })).met).toBe(false);
+    expect(alertRules.evaluate(bigTop, INDICATORS, snapshot({ vPoint: { isNew: true, l: "T", lvl: 3 } })).met).toBe(true);
+
+    expect(alertRules.usesNewPoints(any)).toBe(true);
+    expect(alertRules.usesVPoints(any)).toBe(true);
+    expect(alertRules.usesNewPoints(rule({ if: [{ k: "vpoint", min: 3 }] }))).toBe(false);
+    const saved = alertRules.normalize({
+      rules: [{ if: [{ k: "vnew" }, { k: "vnew", min: 2.7, side: "B" }, { k: "vnew", min: -1, side: "x" }], symbol: "sol" }],
+    });
+    expect(saved.rules[0].if).toEqual([{ k: "vnew" }, { k: "vnew", min: 2, side: "B" }, { k: "vnew" }]);
+  });
+
   it("checks the latest closed candle's body and volume against the 20 before it", () => {
     // PROD:MANUAL_ALERT_CANDLE
     const MIN = 60_000;

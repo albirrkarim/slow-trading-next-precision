@@ -9,6 +9,7 @@ import type {
   ManualAlertConfig,
   ManualAlertMoveState,
   ManualAlertRuleStatus,
+  ManualAlertSeenPoint,
   ManualAlertState,
   ManualAlertVPointState,
 } from "@/lib/system/alerts/types";
@@ -76,6 +77,11 @@ async function check(config: ManualAlertConfig, state: ManualAlertState, now: nu
   const moveSymbols = symbols.filter((symbol) =>
     rules.some((rule) => rule.symbol === symbol && alertRules.usesMoves(rule)),
   );
+  // PROD:MANUAL_ALERT_NEW_VPOINT — coins whose rules wait for a new point.
+  const newSymbols = symbols.filter((symbol) =>
+    rules.some((rule) => rule.symbol === symbol && alertRules.usesNewPoints(rule)),
+  );
+  const sourceKey = alertVPoints.seen.sourceKey(fresh);
   live?.track(fresh ? vpSymbols : moveSymbols, alertVPoints.INTERVAL);
   // PROD:MANUAL_ALERT_CANDLE — the timeframes each coin's candle checks read.
   const candleTfs = new Map(
@@ -117,6 +123,7 @@ async function check(config: ManualAlertConfig, state: ManualAlertState, now: nu
   }
   const nextVp: Record<string, ManualAlertVPointState> = {};
   const nextMv: Record<string, ManualAlertMoveState> = {};
+  const nextVn: Record<string, ManualAlertSeenPoint> = {};
 
   const acc = await indicators.feed.fold({
     acc: state.acc,
@@ -153,6 +160,8 @@ async function check(config: ManualAlertConfig, state: ManualAlertState, now: nu
     if (previousVp) nextVp[symbol] = previousVp;
     const previousMv = moveSymbols.includes(symbol) ? state.mv?.[symbol] : undefined;
     if (previousMv) nextMv[symbol] = previousMv;
+    const previousVn = newSymbols.includes(symbol) ? state.vn?.[symbol] : undefined;
+    if (previousVn) nextVn[symbol] = previousVn;
     try {
       const price = await manualMarket.price(source, symbol, base);
       if (price === undefined) throw new Error(`No price for ${symbol}.`);
@@ -198,6 +207,12 @@ async function check(config: ManualAlertConfig, state: ManualAlertState, now: nu
         moved = alertVPoints.move.advance({ klines, point: vPoint, price, state: previousMv });
         nextMv[symbol] = moved;
       }
+      // Remembered only once the rules were checked (below): a read that fails
+      // after this must not use up the new point.
+      const seen = newSymbols.includes(symbol)
+        ? alertVPoints.seen.advance({ key: sourceKey, point: vPoint, state: previousVn })
+        : undefined;
+      const isNew = seen?.isNew;
       const candles: Partial<Record<ManualAlertCandleTf, ManualAlertCandle>> = {};
       for (const tf of candleTfs.get(symbol) ?? []) {
         const candle = await latestCandle(symbol, tf);
@@ -215,6 +230,9 @@ async function check(config: ManualAlertConfig, state: ManualAlertState, now: nu
         vPoint: vPoint && {
           l: vPoint.l,
           lvl: Number(vPoint.lvl),
+          p: vPoint.p,
+          t: vPoint.t,
+          ...(isNew === undefined ? {} : { isNew }),
           ...(moved ? { down: moved.down, up: moved.up } : {}),
         },
       };
@@ -244,6 +262,8 @@ async function check(config: ManualAlertConfig, state: ManualAlertState, now: nu
         nextRules[rule.id] = { met: evaluation.met, ...(firedAt ? { t: firedAt } : {}) };
         statuses[rule.id] = { evaluation, firedAt, plan, price, t: now };
       }
+      if (seen?.state) nextVn[symbol] = seen.state;
+      else delete nextVn[symbol];
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       for (const rule of symbolRules) {
@@ -261,6 +281,7 @@ async function check(config: ManualAlertConfig, state: ManualAlertState, now: nu
       rules: nextRules,
       ...(Object.keys(nextVp).length > 0 ? { vp: nextVp } : {}),
       ...(Object.keys(nextMv).length > 0 ? { mv: nextMv } : {}),
+      ...(Object.keys(nextVn).length > 0 ? { vn: nextVn } : {}),
     },
   };
 }
