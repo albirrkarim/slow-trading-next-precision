@@ -2,12 +2,14 @@
 
 import CloseIcon from "@mui/icons-material/Close";
 import ContentCopyIcon from "@mui/icons-material/ContentCopy";
+import ExpandLessIcon from "@mui/icons-material/ExpandLess";
+import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import SettingsIcon from "@mui/icons-material/SettingsOutlined";
 import VisibilityIcon from "@mui/icons-material/VisibilityOutlined";
 import VisibilityOffIcon from "@mui/icons-material/VisibilityOffOutlined";
-import { Box, IconButton, Popover, Typography } from "@mui/material";
-import type { ReactNode } from "react";
-import { useState } from "react";
+import { Box, ButtonBase, IconButton, Popover, Typography } from "@mui/material";
+import type { ReactNode, RefObject } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import chartIndicators from "@/lib/system/utils/ui/chart-indicators";
 
@@ -22,6 +24,50 @@ import VwapSettings from "./VwapSettings";
 const VPOINTS_ID = "__vpoints";
 
 const ACTION_SX = { p: 0.25, "& svg": { fontSize: 15 } } as const;
+
+/** Below this chart height (px) the legend starts collapsed: open, it would cover most of the candles. */
+const COMPACT_HEIGHT = 480;
+/** Below this chart width (px) the legend starts collapsed. */
+const COMPACT_WIDTH = 600;
+
+/** True while the element's parent (the chart box) is short or narrow; false before it is measured. */
+function useCompactParent(ref: RefObject<HTMLElement | null>): boolean {
+  const [compact, setCompact] = useState(false);
+  useEffect(() => {
+    const parent = ref.current?.parentElement;
+    if (!parent || typeof ResizeObserver === "undefined") return () => {};
+    const observer = new ResizeObserver(([entry]) => {
+      const { height, width } = entry.contentRect;
+      if (height > 0 && width > 0) setCompact(height < COMPACT_HEIGHT || width < COMPACT_WIDTH);
+    });
+    observer.observe(parent);
+    return () => observer.disconnect();
+  }, [ref]);
+  return compact;
+}
+
+/** The legend's top row: collapses or expands it; collapsed it shows a dot per indicator. */
+function LegendToggle({ open, onToggle, dots }: { open: boolean; onToggle: () => void; dots: { color: string; visible: boolean }[] }) {
+  return (
+    <ButtonBase
+      onClick={onToggle}
+      sx={{ alignItems: "center", borderRadius: 1, display: "flex", gap: 0.5, px: 0.75, py: 0.25, "&:hover": { backgroundColor: "action.hover" } }}
+      title={open ? "Collapse the indicator list" : "Show the indicator list"}
+    >
+      {open ? <ExpandLessIcon sx={{ fontSize: 16 }} /> : <ExpandMoreIcon sx={{ fontSize: 16 }} />}
+      <Typography color="text.secondary" sx={{ whiteSpace: "nowrap" }} variant="caption">
+        {open ? "Indicators" : `${dots.length} indicator${dots.length === 1 ? "" : "s"}`}
+      </Typography>
+      {!open && (
+        <Box sx={{ display: "flex", gap: 0.375 }}>
+          {dots.map((dot, index) => (
+            <Box key={index} sx={{ background: dot.color, borderRadius: "50%", height: 8, opacity: dot.visible ? 1 : 0.35, width: 8 }} />
+          ))}
+        </Box>
+      )}
+    </ButtonBase>
+  );
+}
 
 function LegendRow({
   color,
@@ -127,7 +173,8 @@ function withLoading(label: string, source: string | undefined, sourceCandles: S
 
 /**
  * TradingView-style on-chart legend: one row per indicator with hover
- * actions (show/hide, settings, duplicate, remove).
+ * actions (show/hide, settings, duplicate, remove). It collapses to one row;
+ * it starts collapsed on a short or narrow chart, until the operator toggles it.
  */
 export default function IndicatorLegend({
   indicators,
@@ -156,6 +203,11 @@ export default function IndicatorLegend({
   const editingSupertrend = config.supertrends.find((item) => item.id === editing?.id);
   const editingEma = config.emas.find((item) => item.id === editing?.id);
   const editingVPoints = editing?.id === VPOINTS_ID;
+  const boxRef = useRef<HTMLDivElement>(null);
+  const compact = useCompactParent(boxRef);
+  /** The operator's choice; until then the chart's size decides. */
+  const [chosen, setChosen] = useState<boolean | null>(null);
+  const open = chosen ?? !compact;
 
   if (
     !hasVPoints &&
@@ -167,8 +219,17 @@ export default function IndicatorLegend({
     return null;
   }
 
+  const dots = [
+    ...(hasVPoints ? [{ color: "#ef5350", visible: config.vPoints }] : []),
+    ...(hasPlan ? [{ color: "linear-gradient(180deg, #26a69a 50%, #ef5350 50%)", visible: config.plan }] : []),
+    ...config.vwaps.map((item) => ({ color: item.color, visible: item.visible })),
+    ...config.supertrends.map((item) => ({ color: "linear-gradient(90deg, #26a69a 50%, #ef5350 50%)", visible: item.visible })),
+    ...config.emas.map((item) => ({ color: item.color, visible: item.visible })),
+  ];
+
   return (
     <Box
+      ref={boxRef}
       sx={{
         position: "absolute",
         top: 4,
@@ -182,7 +243,8 @@ export default function IndicatorLegend({
             : "rgba(255, 255, 255, 0.75)",
       }}
     >
-      {hasVPoints && (
+      <LegendToggle dots={dots} onToggle={() => setChosen(!open)} open={open} />
+      {open && hasVPoints && (
         <LegendRow
           color="#ef5350"
           label={
@@ -208,7 +270,7 @@ export default function IndicatorLegend({
           )}
         </LegendRow>
       )}
-      {hasPlan && (
+      {open && hasPlan && (
         <LegendRow
           color="linear-gradient(180deg, #26a69a 50%, #ef5350 50%)"
           label="Trade Plan"
@@ -216,7 +278,7 @@ export default function IndicatorLegend({
           visible={config.plan}
         />
       )}
-      {config.vwaps.map((item) => (
+      {open && config.vwaps.map((item) => (
         <LegendRow
           color={item.color}
           key={item.id}
@@ -238,7 +300,7 @@ export default function IndicatorLegend({
           />
         </LegendRow>
       ))}
-      {config.supertrends.map((item) => (
+      {open && config.supertrends.map((item) => (
         <LegendRow
           color="linear-gradient(90deg, #26a69a 50%, #ef5350 50%)"
           key={item.id}
@@ -260,7 +322,7 @@ export default function IndicatorLegend({
           />
         </LegendRow>
       ))}
-      {config.emas.map((item) => (
+      {open && config.emas.map((item) => (
         <LegendRow
           color={item.color}
           key={item.id}

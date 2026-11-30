@@ -72,6 +72,8 @@ export default function CurrencyChart({ data, markers, activePosition, aimPositi
 
         const chart = createChart(chartContainerRef.current, {
             layout: {
+                // No TradingView logo over the candles (as in BlackSwanKlineChart).
+                attributionLogo: false,
                 background: { type: ColorType.Solid, color: "transparent" },
                 textColor: chartTextColor,
             },
