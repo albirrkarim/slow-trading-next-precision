@@ -37,7 +37,7 @@ JSON with four sections:
   "entry": { "a": "2", "vp": 1, "s": { "2": { "m": 15, "l": 5 } } } }
 ```
 
-- `grid`: the `/live` grid, columns `c` and rows `r` (at most 4 × 3), and
+- `grid`: the `/live` grid, columns `c` and rows `r` (at most 5 × 4), and
   one entry per position, row by row: coin `s`, market `m`, timeframe `i`,
   and `ax` for the price axis (1 collapsed, 0 shown, absent follows the
   chart's width). It may hold more positions than the grid shows, so a

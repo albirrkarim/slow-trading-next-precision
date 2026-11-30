@@ -175,7 +175,7 @@ logic: normalize, evaluate, resolve the suggested plan, describe.
 `system/storage/alerts.ts`; the rule check is `production/alerts.ts`.
 
 The `/live` page (`components/live/LivePage.tsx`) shows a grid of charts, up
-to 4 columns × 3 rows, chosen with `LayoutPicker.tsx`. Each chart
+to 5 columns × 4 rows, chosen with `LayoutPicker.tsx`. Each chart
 (`LiveChart.tsx`) has its own coin, market and timeframe and can be shown
 alone; the indicator stack, alert rules and pending entries are one instance
 shared by all charts. The chart workspace — the grid and each position's

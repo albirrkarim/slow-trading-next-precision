@@ -16,9 +16,9 @@
 import chartIndicators from "./chart-indicators";
 import liveDrawings, { type CoinDrawings, type LiveDrawings } from "./live-drawings";
 
-/** Largest grid offered: 4 columns × 3 rows, 12 charts. */
-export const MAX_COLUMNS = 4;
-export const MAX_ROWS = 3;
+/** Largest grid offered: 5 columns × 4 rows, 20 charts. */
+export const MAX_COLUMNS = 5;
+export const MAX_ROWS = 4;
 
 /** One grid position: what its chart shows. */
 export interface StoredPane {

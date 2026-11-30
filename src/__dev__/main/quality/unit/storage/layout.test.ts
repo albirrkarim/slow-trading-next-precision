@@ -42,7 +42,7 @@ describe("chart layout file", () => {
       grid: { c: 9, r: 0, p: [{ s: "sol", i: "5m", ax: 1 }, { s: "bad coin!" }, { s: "BTC", m: "SPOT", i: "nope" }] },
       ind: { ...IND, m: [...IND.m, { l: -1 }] },
     });
-    expect(file.grid).toEqual({ c: 4, r: 1, p: [{ s: "SOL", m: "FUTURES", i: "5m", ax: 1 }, { s: "BTC", m: "SPOT", i: "15m" }] });
+    expect(file.grid).toEqual({ c: 5, r: 1, p: [{ s: "SOL", m: "FUTURES", i: "5m", ax: 1 }, { s: "BTC", m: "SPOT", i: "15m" }] });
     expect(file.ind).toEqual(IND);
     expect(Object.keys(file.draw)).toEqual(["SOL"]);
     expect(layoutFile.normalize([GRID])).toEqual(layoutFile.EMPTY);
