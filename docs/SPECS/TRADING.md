@@ -639,6 +639,19 @@ value and apply only on restart — the resolved strategy module
 and account membership. When the engine is stopped and a save enables
 `runnerEnabled`, the runtime restarts so the stage loop actually begins.
 
+**Switching sandbox and live.** The execution mode (`runtime.sandboxEnabled`)
+decides which positions and balances the engine holds and whether orders
+reach the exchange, so it is never swapped inside a running engine. A save
+that changes it restarts the engine at once: the stop waits for the stage in
+progress (an order is never cut off halfway), the old mode's state is
+dropped, and the engine starts again from storage in the saved mode. The
+save's response is sent once the new state is loaded, so the dashboard and
+the engine always agree on the mode. Positions of the mode left behind stay
+in storage (and, for live, on the exchange) and are not managed until the
+engine runs in that mode again.
+
+TC: `PROD:MODE_SWITCH_RUNTIME_RESTART`
+
 TC: `BOTH:LOW_LEVEL_NO_ACTION_AVERAGING`
 TC: `PROD:ACCOUNT_TRADING_SAVE_RUNTIME_REFRESH`
 TC: `PROD:CONFIG_SAVE_RUNTIME_REFRESH`
