@@ -224,8 +224,14 @@ async function openManualPosition(
         vPoint: { id: decision.entrySignal.id, lvl: plan.entryLevel },
       }
     : undefined;
-  const blockReason =
+  let blockReason =
     refused ?? (plan ? undefined : (attempt?.blockReason ?? "Entry could not be planned."));
+  // PROD:ACTION_REFUSAL_REASON — the environment's own check (coin list,
+  // minimum price, Black Swan re-read) is asked here too, so the form's
+  // preview and the result both name what would turn the entry down.
+  if (!blockReason && !(await (context.adapter.onActionEnvGuard?.(decision, context) ?? true))) {
+    blockReason = decision.blockReason ?? "The engine's environment check refused this entry.";
+  }
   if (blockReason || dryRun) return { ...outcome, blockReason, estimate };
 
   const filled = await entryMonitoring.executeDecision(context, decision);

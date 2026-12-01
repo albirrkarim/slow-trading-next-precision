@@ -1208,6 +1208,30 @@ not, before confirming. The plan is validated against the current price: a
 take profit must be on the profit side, a stop loss on the loss side, and a
 timeout in the future.
 
+**Every refusal says why.** In production three more things can turn an entry
+down after the shared guard, and each reports its own reason to the form, to
+an armed entry's result and to its message, instead of a bare "The order was
+not filled.":
+
+- the environment check at the execution boundary: the account is not
+  running in the engine, Black Swan protection is active on a fresh read, the
+  coin is not in the configured coin list, or its price is below the minimum
+  coin price. The dry run asks this check too, so the form warns before the
+  click;
+- an entry gate inside the execution (funding, sizing, an exchange quantity
+  of 0): its reason as before;
+- the order itself failing (leverage setup, order placement, fill
+  resolution): "The order failed: " followed by the exchange's or the
+  execution's message.
+
+A failed order, for any decision type (entry, averaging, exit), is also
+written to the dashboard's Error Logs with source `runtime.action.<type>` and
+the account, coin and mode, besides the server console and the `*_FAILED`
+notification. A refusal by a guard or a gate is not an error and is not
+logged there.
+
+TC: `PROD:ACTION_REFUSAL_REASON`
+
 TC: `BOTH:MANUAL_POSITION_OWN_CONFIG`
 
 TC: `PROD:MANUAL_POSITION_FROM_LIVE`

@@ -288,8 +288,10 @@ export interface RuntimeEntryDecision {
    * this candidate (funding, drift, sizing) — a strategy skip, not an
    * execution failure, so it carries no notification and no error log.
    * Carried uninterpreted into `onActionResult` so strategy bookkeeping
-   * can persist the real reason (e.g. `state.strategy` records). Unset
-   * when the candidate filled or a thrown execution error aborted it.
+   * can persist the real reason (e.g. `state.strategy` records). The
+   * production adapter also writes it when its environment guard refuses
+   * the candidate or the order itself fails ("The order failed: …"), so an
+   * operator entry can report the cause. Unset when the candidate filled.
    */
   blockReason?: string;
   /**

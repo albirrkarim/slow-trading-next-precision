@@ -25,6 +25,7 @@ import type {
 } from "@/lib/system/runtime";
 import {
   runtimeAccountState as accountState,
+  runtimeLogs,
   runtimeStorage,
 } from "@/lib/system/storage";
 import type { RuntimeAccountModeState } from "@/lib/system/storage";
@@ -103,16 +104,19 @@ async function persistAccount(
  * and catalog are re-read at the execution boundary so changes made
  * between management cycles still veto. Everything state-readable —
  * runtime toggles, account enablement, daily-PnL stop — is shared.
+ * Returns why the action is refused, or undefined when it may run.
  */
-async function isActionAllowed(
+async function explainActionBlock(
   decision: RuntimeDecision,
   runtimeState: PrecisionRuntimeState,
   accountRuntimes: AccountRuntimes,
-): Promise<boolean> {
-  if (!accountRuntimes.get(decision.accountSlug)) return false;
+): Promise<string | undefined> {
+  if (!accountRuntimes.get(decision.accountSlug)) {
+    return `Account ${decision.accountSlug} is not running in the engine. Restart the engine after adding or changing an account.`;
+  }
 
   // Exits never need fresh persisted reads.
-  if (decision.type === "exit") return true;
+  if (decision.type === "exit") return undefined;
 
   const status = await runtimeStorage.status
     .load(runtimeState.mode === "sandbox" ? "sandbox" : "live")
@@ -123,9 +127,11 @@ async function isActionAllowed(
   // Freshness re-read on top of `state.blackSwanProtective`: a crisis
   // flagged between management cycles still vetoes entries and averaging,
   // including forced ones.
-  if (blackSwan.state.isProtective(status.blackSwan)) return false;
+  if (blackSwan.state.isProtective(status.blackSwan)) {
+    return "Black Swan protection is active: no entry or averaging until it is back to normal.";
+  }
 
-  if (decision.type === "averaging") return true;
+  if (decision.type === "averaging") return undefined;
 
   // PROD:AUTO_REMOVE_LATEST_CONFIG_ENTRY_GUARD — the management cycle may
   // have removed this coin or tightened the minimum price after the signal
@@ -139,22 +145,22 @@ async function isActionAllowed(
       latestCatalog.config.management.symbols.map(autoRemove.symbol.normalize),
     );
     if (!configuredSymbols.has(autoRemove.symbol.normalize(decision.symbol))) {
-      return false;
+      return `${decision.symbol} is not in the engine's coin list (Settings → Management), so the engine does not enter it.`;
     }
     // BOTH:BLOCK_ENTRY_BELOW_AUTO_REMOVE_MIN_PRICE
-    if (
-      autoRemove.price.isBelowMinimum({
-        minimumPrice:
-          latestCatalog.config.runtime.autoRemoveSymbolMinPrice,
-        price:
-          runtimeState.markPriceMap[decision.symbol.toUpperCase()]?.price,
-      })
-    ) {
-      return false;
+    const minimumPrice = latestCatalog.config.runtime.autoRemoveSymbolMinPrice;
+    const price = runtimeState.markPriceMap[decision.symbol.toUpperCase()]?.price;
+    if (autoRemove.price.isBelowMinimum({ minimumPrice, price })) {
+      return `${decision.symbol} at ${price} is below the minimum coin price ${minimumPrice} (Settings → Runtime), so entries on it are blocked.`;
     }
   }
 
-  return true;
+  return undefined;
+}
+
+/** What went wrong, from a thrown value. */
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }
 
 /**
@@ -224,7 +230,15 @@ function createActionHandlers(
   const onActionEnvGuard: RuntimeEngineAdapter["onActionEnvGuard"] = async (
     decision,
     context,
-  ) => isActionAllowed(decision, context.state, accountRuntimes);
+  ) => {
+    const reason = await explainActionBlock(decision, context.state, accountRuntimes);
+    // PROD:ACTION_REFUSAL_REASON — the reason rides the decision, so a manual
+    // or armed entry reports why it was turned down instead of a bare "not filled".
+    if (reason && (decision.type === "entry" || decision.type === "averaging")) {
+      decision.blockReason = reason;
+    }
+    return !reason;
+  };
 
   const onAction: RuntimeEngineAdapter["onAction"] = async (
     decision,
@@ -246,6 +260,15 @@ function createActionHandlers(
             `${decision.accountSlug}/${decision.symbol}`,
           error,
         );
+        // PROD:ACTION_REFUSAL_REASON — a failed order is kept in the
+        // dashboard's Error Logs, not only in the server console.
+        await runtimeLogs
+          .appendError({
+            details: { account: decision.accountSlug, mode: accountRuntime.mode, symbol: decision.symbol },
+            error,
+            source: `runtime.action.${decision.type}`,
+          })
+          .catch(() => undefined);
         return null;
       }
     };
@@ -365,6 +388,17 @@ function createActionHandlers(
           `${decision.accountSlug}/${decision.symbol}`,
         notifError,
       );
+    }
+
+    // PROD:ACTION_REFUSAL_REASON — what the exchange or the execution said
+    // rides the decision, so the operator sees it where they asked.
+    if (
+      !position &&
+      actionError !== undefined &&
+      (decision.type === "entry" || decision.type === "averaging") &&
+      !decision.blockReason
+    ) {
+      decision.blockReason = `The order failed: ${errorText(actionError)}`;
     }
 
     return position;
@@ -866,7 +900,7 @@ function createProductionFactory(): ProductionRuntimeFactory {
   return { createAdapter, createState };
 }
 
-const factory = { create: createProductionFactory } as const;
+const factory = { create: createProductionFactory, handlers: createActionHandlers } as const;
 
 export default factory;
 export { createProductionFactory, factory };
