@@ -9,6 +9,7 @@ import {
 } from "@mui/material";
 import type { UnifiedFuturesPositionMode } from "@/lib/exchange/types";
 import type { RuntimeAccountConfig } from "@/lib/system/runtime";
+import leverageLimit from "@/lib/system/trading/leverage-limit";
 import SettingsInfoField from "../../Components/SettingsInfoField";
 
 import { CredentialSettingsField } from "./CredentialSettingsField";
@@ -168,6 +169,46 @@ export function AccountEditForm({
             </MenuItem>
           ))}
         </SettingsInfoField>
+      </Grid>
+
+      <Grid size={{ xs: 12, md: 6 }}>
+        <SettingsInfoField
+          label="Main or Sub-account"
+          select
+          size="small"
+          fullWidth
+          value={account.subAccount ? "sub" : "main"}
+          onChange={(event) =>
+            updateExchangeAccount(account.slug, ({ subAccount: _subAccount, ...current }) => ({
+              ...current,
+              ...(event.target.value === "sub" ? { subAccount: true } : {}),
+              updatedAt: Date.now(),
+            }))
+          }
+          info="Whether this API key belongs to a Binance main account or a sub-account. Since 12 August 2025 Binance does not allow leverage above 5× on a regular user's sub-account: a higher order fails with error −4421. Marking it here caps the leverage hint of the /live entry form at 5×. PRECISION cannot read this from Binance; set it to match the account."
+        >
+          <MenuItem value="main">Main account</MenuItem>
+          <MenuItem value="sub">Sub-account (max 5×)</MenuItem>
+        </SettingsInfoField>
+      </Grid>
+
+      <Grid size={{ xs: 12, md: 6 }}>
+        <SettingsInfoField
+          label="Leverage Cap (×)"
+          type="number"
+          size="small"
+          fullWidth
+          placeholder={account.subAccount ? String(leverageLimit.account.subAccountMax) : "the coin's own limit"}
+          value={account.leverageCap ?? ""}
+          onChange={(event) =>
+            updateExchangeAccount(account.slug, ({ leverageCap: _leverageCap, ...current }) => {
+              const leverageCap = leverageLimit.account.normalizeCap(event.target.value);
+              return { ...current, ...(leverageCap ? { leverageCap } : {}), updatedAt: Date.now() };
+            })
+          }
+          slotProps={{ htmlInput: { max: 125, min: 1, step: 1 }, inputLabel: { shrink: true } }}
+          info="Optional. Binance's own leverage ceiling on this account when it differs from the usual: for example 20 for a futures account younger than 30 days (Binance's new-account rule), or a higher number for a sub-account Binance has exempted from the 5× rule. Empty: 5× for a sub-account, and only the coin's own limit for a main account. It only sets the leverage hint of the /live entry form; it is not the leverage your strategy trades with."
+        />
       </Grid>
 
       <Grid size={{ xs: 12, sm: 6 }}>

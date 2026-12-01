@@ -9,6 +9,46 @@ export interface LeverageTier {
 }
 
 /**
+ * Binance's ceiling on a regular user's sub-account futures leverage, in
+ * force since 12 August 2025 ("leverage levels over 5x are not available to
+ * Futures Accounts created by regular users' sub-accounts"). An order above
+ * it fails with error −4421.
+ */
+const SUB_ACCOUNT_MAX = 5;
+/** Binance's highest leverage on any contract. */
+const EXCHANGE_MAX = 125;
+
+/** A whole leverage cap from 1 to 125 from untrusted input, else undefined. */
+function normalizeCap(value: unknown): number | undefined {
+  const cap = Math.floor(Number(value));
+  return Number.isFinite(cap) && cap >= 1 && cap <= EXCHANGE_MAX ? cap : undefined;
+}
+
+/**
+ * The exchange's leverage ceiling on one account, apart from any coin: the
+ * account's own `leverageCap` when it has one, else 5× for a sub-account.
+ * Undefined for a main account without a cap: only the coin's tiers limit it.
+ */
+function accountCap(account: { subAccount?: boolean; leverageCap?: number } | undefined): number | undefined {
+  return normalizeCap(account?.leverageCap) ?? (account?.subAccount ? SUB_ACCOUNT_MAX : undefined);
+}
+
+/**
+ * The lower of the coin's limit for this margin and the account's ceiling,
+ * with which of the two decided it; undefined when neither is known.
+ */
+function limitFor(params: {
+  tiers: LeverageTier[];
+  marginUsdt: number;
+  account: { subAccount?: boolean; leverageCap?: number } | undefined;
+}): { max: number; by: "coin" | "account" } | undefined {
+  const coin = maxFor(params.tiers, params.marginUsdt);
+  const cap = accountCap(params.account);
+  if (coin === undefined && cap === undefined) return undefined;
+  return cap !== undefined && (coin === undefined || cap < coin) ? { by: "account", max: cap } : { by: "coin", max: coin! };
+}
+
+/**
  * Highest leverage the exchange allows for `marginUsdt` of margin: the
  * largest `L` whose position (`marginUsdt × L`) still sits in a tier that
  * allows `L`. Undefined without tiers or a positive margin.
@@ -57,6 +97,12 @@ function failureReason(error: { code?: number | string; message?: string } | und
   }
 }
 
-const leverageLimit = { failureReason, maxFor, tierOf } as const;
+const leverageLimit = {
+  account: { cap: accountCap, normalizeCap, subAccountMax: SUB_ACCOUNT_MAX },
+  failureReason,
+  limitFor,
+  maxFor,
+  tierOf,
+} as const;
 
 export default leverageLimit;

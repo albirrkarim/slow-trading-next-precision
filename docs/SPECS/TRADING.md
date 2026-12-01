@@ -1304,6 +1304,26 @@ TC: `BOTH:MANUAL_POSITION_PLAN_ONLY`
   not cached, so the next form asks again.
 
   TC: `PROD:MANUAL_LEVERAGE_LIMIT`
+- **Account leverage cap.** The hint is the lower of the coin's limit and the
+  chosen account's own ceiling, and names the account when it decides ("up to
+  5× on this sub-account"). An account (Settings → Management → Exchange
+  Accounts) carries:
+  - `subAccount`: true for a Binance sub-account, absent for a main account.
+    Binance does not allow leverage above 5× on a regular user's sub-account
+    (since 12 August 2025; a higher order fails with error −4421), so a
+    sub-account's ceiling is 5×. PRECISION cannot read this from Binance: the
+    operator sets it.
+  - `leverageCap`: optional, a whole number from 1 to 125, for a ceiling that
+    differs from the account kind's usual: for example 20 on a futures
+    account younger than 30 days (Binance's new-account rule), or a higher
+    number for an exempted sub-account. It wins over the sub-account's 5×.
+
+  A main account without a cap is limited only by the coin's tiers. With the
+  coin's tiers unreadable, the account's ceiling is still shown. Like the
+  coin's limit it is information: nothing is blocked, and it is not the
+  strategy's leverage (`trading.maxLeverage`, `trading.exactLeverage`).
+
+  TC: `PROD:ACCOUNT_LEVERAGE_CAP`
 - A drawn plan's panel has **Open position…**, which opens the entry form
   with the drawing's side, TP1, SL and timeout. Only TP1 becomes the
   position's take profit; further TP lines are drawing aids.

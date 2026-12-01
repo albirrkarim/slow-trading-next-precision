@@ -93,6 +93,7 @@ export function AccountList({
               >
                 {getExchangeAccountTypeLabel(account.type)}
                 {` · ${account.futuresPositionMode === "HEDGE" ? "Hedge" : "One-way"}`}
+                {account.subAccount && " · Sub-account"}
               </Typography>
               <Stack direction="row" spacing={1.5} sx={{ mt: 0.5 }}>
                 <StatusDot

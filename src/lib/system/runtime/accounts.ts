@@ -1,4 +1,5 @@
 import runtimeCredentials from "./credentials";
+import leverageLimit from "../trading/leverage-limit";
 import type { RuntimeAccountConfig } from "./types";
 import runtimeDefaults, {
   DEFAULT_SANDBOX_INITIAL_BALANCE_USDT,
@@ -129,9 +130,11 @@ function createAccount(params: {
   description?: unknown;
   enabled?: unknown;
   futuresPositionMode?: unknown;
+  leverageCap?: unknown;
   name: unknown;
   sandbox?: unknown;
   slug: string;
+  subAccount?: unknown;
   trading?: unknown;
   updatedAt?: number;
 }): RuntimeAccountConfig {
@@ -154,6 +157,7 @@ function createAccount(params: {
     trading && typeof trading === "object" && "notes" in trading
       ? getString(trading.notes)
       : "";
+  const leverageCap = leverageLimit.account.normalizeCap(params.leverageCap);
 
   return {
     slug: normalizeSlug(params.slug),
@@ -164,6 +168,8 @@ function createAccount(params: {
     enabled: params.enabled !== false,
     accountingEnabled: resolveAccountingEnabled(params),
     ...(futuresPositionMode ? { futuresPositionMode } : {}),
+    ...(params.subAccount === true ? { subAccount: true } : {}),
+    ...(leverageCap ? { leverageCap } : {}),
     trading: { ...trading, notes: tradingNotes },
     sandbox: {
       initialBalanceUSDT: Math.max(
@@ -248,6 +254,8 @@ function normalizeAccounts(params: {
         enabled: record.enabled,
         accountingEnabled: record.accountingEnabled,
         futuresPositionMode: record.futuresPositionMode,
+        leverageCap: record.leverageCap,
+        subAccount: record.subAccount,
         trading: record.trading,
         sandbox: record.sandbox,
         createdAt: record.createdAt,

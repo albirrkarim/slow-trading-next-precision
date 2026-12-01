@@ -233,6 +233,20 @@ export interface RuntimeAccountConfig {
    * on mismatch — it never flips the mode on the exchange.
    */
   futuresPositionMode?: UnifiedFuturesPositionMode;
+  /**
+   * True for an exchange sub-account, absent for a main account. Binance
+   * refuses leverage above 5× on a regular user's sub-account, so the
+   * leverage hint is capped there unless `leverageCap` says otherwise.
+   */
+  subAccount?: boolean;
+  /**
+   * The exchange's own leverage ceiling on this account, when the operator
+   * knows one that differs from the account kind's usual (for example 20×
+   * on a futures account younger than 30 days). A whole number from 1 to
+   * 125; absent follows the account kind. Information for the leverage
+   * hint: it is not the strategy's leverage (`trading.maxLeverage`).
+   */
+  leverageCap?: number;
   trading: RuntimeAccountTradingConfig;
   sandbox: {
     initialBalanceUSDT: number;
