@@ -10,15 +10,6 @@ import type { ConfigDraft } from "../settings-types";
 
 const SHOWN_DIFFERENCES = 6;
 
-/** The pasted text as JSON, or undefined while it is not valid JSON. */
-function parse(raw: string): unknown {
-  try {
-    return JSON.parse(raw);
-  } catch {
-    return undefined;
-  }
-}
-
 /**
  * PROD:CONFIG_HASH — the hash of the pasted config, and how its trading
  * settings differ from the current draft. Renders nothing until the pasted
@@ -26,12 +17,12 @@ function parse(raw: string): unknown {
  */
 export default function RestoreConfigHash({
   configDraft,
-  importJson,
+  pasted,
 }: {
   configDraft: ConfigDraft;
-  importJson: string;
+  /** The pasted text parsed as JSON; undefined while it is not valid JSON. */
+  pasted: unknown;
 }) {
-  const pasted = useMemo(() => parse(importJson), [importJson]);
   const hash = useMemo(() => configHash.of(pasted), [pasted]);
   const differences = useMemo(
     () => (hash ? configHash.diff(configDraft, pasted) : []),

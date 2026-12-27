@@ -2,7 +2,7 @@
 
 import UnfoldLessIcon from "@mui/icons-material/UnfoldLess";
 import UnfoldMoreIcon from "@mui/icons-material/UnfoldMore";
-import { Box, Button, Stack, Typography, useTheme } from "@mui/material";
+import { Box, Stack, useTheme } from "@mui/material";
 import {
   JsonView,
   allExpanded,
@@ -13,6 +13,7 @@ import {
 import { useState } from "react";
 
 import CopyToClipboardIconButton from "@/components/ui/CopyToClipboardIconButton";
+import IconButtonTooltip from "@/components/ui/IconButtonTooltip";
 
 type ExpansionMode = "all" | "nested";
 
@@ -41,8 +42,9 @@ export default function JsonTreeViewer({
         alignItems="center"
         direction="row"
         flexWrap="wrap"
-        gap={0.75}
-        sx={{ mb: 1 }}
+        gap={0.25}
+        justifyContent="flex-end"
+        sx={{ mb: 0.5 }}
       >
         <CopyToClipboardIconButton
           aria-label="Copy JSON"
@@ -51,25 +53,24 @@ export default function JsonTreeViewer({
           text={JSON.stringify(value, null, 2)}
           tooltipTitle="Copy JSON"
         />
-        <Button
+        <IconButtonTooltip
+          aria-label="Expand all"
+          color="inherit"
           onClick={() => resetExpansion("all")}
           size="small"
-          startIcon={<UnfoldMoreIcon fontSize="small" />}
-          variant="outlined"
+          tooltipTitle="Expand all"
         >
-          Expand all
-        </Button>
-        <Button
+          <UnfoldMoreIcon fontSize="small" />
+        </IconButtonTooltip>
+        <IconButtonTooltip
+          aria-label="Collapse nested"
+          color="inherit"
           onClick={() => resetExpansion("nested")}
           size="small"
-          startIcon={<UnfoldLessIcon fontSize="small" />}
-          variant="outlined"
+          tooltipTitle="Collapse nested. Click a branch, or use ←/→, to open one."
         >
-          Collapse nested
-        </Button>
-        <Typography color="text.secondary" variant="caption">
-          Use the arrows or keyboard ←/→ to inspect one branch.
-        </Typography>
+          <UnfoldLessIcon fontSize="small" />
+        </IconButtonTooltip>
       </Stack>
 
       <Box

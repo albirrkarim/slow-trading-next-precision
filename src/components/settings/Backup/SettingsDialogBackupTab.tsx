@@ -19,6 +19,8 @@ import configHash from "@/lib/system/utils/config-hash";
 
 import type { ConfigDraft, ConfigDraftSetter } from "../settings-types";
 import RestoreConfigHash from "./RestoreConfigHash";
+import RestoreViewToggle from "./RestoreViewToggle";
+import type { RestoreView } from "./RestoreViewToggle";
 
 const REQUIRED_CONFIG_KEYS = [
   "management",
@@ -28,6 +30,21 @@ const REQUIRED_CONFIG_KEYS = [
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** The text as JSON, or undefined while it is not valid JSON. */
+function parseJson(raw: string): unknown {
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return undefined;
+  }
+}
+
+/** Whether a text-field change came from a paste or a drop, not from typing. */
+function isPaste(event: Event): boolean {
+  const type = (event as InputEvent).inputType;
+  return type === "insertFromPaste" || type === "insertFromDrop";
 }
 
 /**
@@ -110,6 +127,11 @@ export default function SettingsDialogBackupTab({
   );
   const draftHash = useMemo(() => configHash.of(configDraft), [configDraft]);
   const [importJson, setImportJson] = useState("");
+  const [restoreView, setRestoreView] = useState<RestoreView>("text");
+  const pasted = useMemo(() => parseJson(importJson), [importJson]);
+  const canTree = isRecord(pasted);
+  const showTree = restoreView === "tree" && canTree;
+  const invalidJson = Boolean(importJson.trim()) && pasted === undefined;
   const [message, setMessage] = useState<{
     severity: "error" | "success";
     text: string;
@@ -125,7 +147,7 @@ export default function SettingsDialogBackupTab({
     } catch {
       setMessage({
         severity: "error",
-        text: "Could not access the clipboard. Choose Expand all, then select and copy the JSON manually.",
+        text: "Could not access the clipboard. Expand the tree, then select and copy the JSON manually.",
       });
     }
   };
@@ -191,35 +213,70 @@ export default function SettingsDialogBackupTab({
 
         <Grid size={{ xs: 12, md: 6 }}>
           <Stack gap={1}>
-            <Box>
-              <Typography fontWeight={700} variant="subtitle1">
-                Restore Config
-              </Typography>
-              <Typography color="text.secondary" variant="caption">
-                Paste a complete configuration backup
-              </Typography>
+            <Box
+              sx={{
+                alignItems: "flex-start",
+                display: "flex",
+                gap: 1,
+                justifyContent: "space-between",
+              }}
+            >
+              <Box>
+                <Typography fontWeight={700} variant="subtitle1">
+                  Restore Config
+                </Typography>
+                <Typography color="text.secondary" variant="caption">
+                  Paste a complete configuration backup
+                </Typography>
+              </Box>
+              {importJson && (
+                <RestoreViewToggle
+                  canTree={canTree}
+                  onChange={setRestoreView}
+                  onClear={() => {
+                    setImportJson("");
+                    setRestoreView("text");
+                    setMessage(null);
+                  }}
+                  view={showTree ? "tree" : "text"}
+                />
+              )}
             </Box>
-            <TextField
-              fullWidth
-              maxRows={22}
-              minRows={14}
-              multiline
-              onChange={(event) => {
-                setImportJson(event.target.value);
-                setMessage(null);
-              }}
-              placeholder='{ "name": "...", ... }'
-              slotProps={{
-                htmlInput: {
-                  "aria-label": "Paste full configuration JSON",
-                },
-              }}
-              value={importJson}
-            />
-            <RestoreConfigHash
-              configDraft={configDraft}
-              importJson={importJson}
-            />
+            <RestoreConfigHash configDraft={configDraft} pasted={pasted} />
+            {showTree ? (
+              <JsonTreeViewer
+                ariaLabel="Pasted configuration JSON"
+                value={pasted as object}
+              />
+            ) : (
+              <TextField
+                error={invalidJson}
+                fullWidth
+                helperText={
+                  invalidJson &&
+                  "Not valid JSON yet. Paste the whole config, from { to }."
+                }
+                maxRows={22}
+                minRows={14}
+                multiline
+                onChange={(event) => {
+                  const text = event.target.value;
+                  setImportJson(text);
+                  setMessage(null);
+                  // A pasted config opens as a tree; typing stays in the text box.
+                  if (isPaste(event.nativeEvent) && isRecord(parseJson(text))) {
+                    setRestoreView("tree");
+                  }
+                }}
+                placeholder='{ "management": { ... }, "runtime": { ... }, "accounts": [ ... ] }'
+                slotProps={{
+                  htmlInput: {
+                    "aria-label": "Paste full configuration JSON",
+                  },
+                }}
+                value={importJson}
+              />
+            )}
             <Button
               disabled={!importJson.trim()}
               onClick={loadBackup}
