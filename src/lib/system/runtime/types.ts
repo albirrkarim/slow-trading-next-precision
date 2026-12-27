@@ -323,6 +323,11 @@ export interface RuntimeConfigBacktest {
    * instance's current hash once the settings have changed since.
    */
   hash?: string;
+  /**
+   * Version of the config-hash recipe that made `hash` (absent = 1). A hash
+   * from an older recipe cannot be compared with today's.
+   */
+  hv?: number;
   /** The run's options (range, name, …) without `settings`. */
   backtestConfig: Record<string, unknown>;
   /** The run's leaderboard metrics, as saved (`BacktestLeaderboardMetrics`). */

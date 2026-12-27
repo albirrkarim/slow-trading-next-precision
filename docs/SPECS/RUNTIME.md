@@ -87,8 +87,12 @@ Hashed:
 - `management`, except `name`, `description`, `safePercentPerMonth`,
   `safeUSDTPerMonth`, `minimalAssetOnTrade` and `backtest`. Symbols are upper-cased,
   de-duplicated and sorted.
-- `runtime`, except `sandboxEnabled`, `notification`, `mcp`, `withdrawal`,
-  `safeHaven` and `pnlHistoryBucketMinutes`.
+- `runtime`, except `runnerEnabled`, `autoEntryEnabled`, `autoExitEnabled`,
+  `sandboxEnabled`, `notification`, `mcp`, `withdrawal`, `safeHaven` and
+  `pnlHistoryBucketMinutes`. The Runner, Auto Entry and Auto Exit switches say
+  whether the instance trades right now, not how it trades, so pausing entries
+  keeps the hash. `entrySignalBypass` and `autoEntryDailyPnlLimitUSDT` change
+  which entries are taken and stay hashed.
 - For each enabled account, sorted by slug: `slug`, `type`,
   `sandbox.initialBalanceUSDT` and `trading` without `notes`.
 
@@ -100,6 +104,15 @@ it, so runs of one config over different ranges share a hash.
 
 A field added to the settings later is hashed by default. Runs saved before
 the field existed then stop matching production until they are run again.
+
+The recipe has a version (`configHash.version`, now 2), raised whenever what
+is hashed changes. Hashes shown on the leaderboard and dashboard are computed
+on the spot, so they follow the recipe. A stored hash
+(`management.backtest.hash`) carries the version that made it in `hv` (absent
+= 1); a stored hash from an older recipe is not compared with the running
+config's and is not shown, so a recipe change never reads as "the settings
+changed". Copying the config from the leaderboard row again stores a fresh
+hash.
 
 #### Backtest behind the config
 

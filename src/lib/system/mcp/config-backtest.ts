@@ -1,3 +1,4 @@
+import configBacktest from "../runtime/config-backtest";
 import type { RuntimeConfigBacktest } from "../runtime/types";
 import { runtimeStorage } from "../storage";
 import configHash from "../utils/config-hash";
@@ -10,7 +11,7 @@ export interface RuntimeMcpConfigBacktest {
   configHash: string | null;
   /**
    * linked: a backtest is linked and the settings still have its hash (or
-   * the reference predates hashes). changed: the settings have changed since
+   * the reference has no hash of today's recipe to compare). changed: the settings have changed since
    * the backtest, so its metrics describe an older config. none: no backtest
    * is linked.
    */
@@ -40,7 +41,7 @@ const MESSAGES: Record<RuntimeMcpConfigBacktest["status"], string> = {
 /** PROD:MCP_CONFIG_BACKTEST — the saved backtest run behind the running config. */
 async function read(params: { instanceName: string }): Promise<RuntimeMcpConfigBacktest> {
   const { config } = await runtimeStorage.catalog.ensure();
-  const backtest = config.management.backtest;
+  const backtest = configBacktest.current(config.management.backtest);
   const runningHash = configHash.of(config);
   const status = statusOf(backtest, runningHash);
   return {

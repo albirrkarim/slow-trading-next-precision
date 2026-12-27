@@ -28,6 +28,7 @@ function normalize(value: unknown): RuntimeConfigBacktest | undefined {
     ...(value.favorite === true ? { favorite: true } : {}),
     ...(typeof value.cacheKey === "string" && value.cacheKey ? { cacheKey: value.cacheKey } : {}),
     ...(typeof value.hash === "string" && value.hash ? { hash: value.hash } : {}),
+    ...(typeof value.hash === "string" && value.hash && Number(value.hv) > 1 ? { hv: Number(value.hv) } : {}),
     backtestConfig: run,
     leaderboard: value.leaderboard,
   };
@@ -43,7 +44,19 @@ function fromEntry(entry: unknown): RuntimeConfigBacktest | undefined {
   if (!reference || !isRecord(entry)) return reference;
   const settings = isRecord(entry.backtestConfig) ? entry.backtestConfig.settings : undefined;
   const hash = configHash.of(settings);
-  return hash ? { ...reference, hash } : reference;
+  const { hash: _hash, hv: _hv, ...rest } = reference;
+  return hash ? { ...rest, hash, hv: configHash.version } : rest;
+}
+
+/**
+ * The reference as it compares today: its `hash` is dropped when an older
+ * config-hash recipe made it, because that hash differs from the running
+ * config's for a reason other than the settings having changed.
+ */
+function current(reference: RuntimeConfigBacktest | undefined): RuntimeConfigBacktest | undefined {
+  if (!reference?.hash || (reference.hv ?? 1) === configHash.version) return reference;
+  const { hash: _hash, hv: _hv, ...rest } = reference;
+  return rest;
 }
 
 /**
@@ -71,6 +84,6 @@ function strip<T>(backtestConfig: T): T {
   return { ...backtestConfig, settings: { ...settings, management } } as T;
 }
 
-const configBacktest = { attach, fromEntry, normalize, strip } as const;
+const configBacktest = { attach, current, fromEntry, normalize, strip } as const;
 
 export default configBacktest;

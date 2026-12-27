@@ -33,6 +33,7 @@ describe("config backtest reference", () => {
       cacheKey: "abc",
       favorite: true,
       hash: configHash.of(settings),
+      hv: configHash.version,
       id: "5017bf78d58e",
       label: "production v1",
       leaderboard: entry.leaderboard,
@@ -46,6 +47,31 @@ describe("config backtest reference", () => {
     const copied = configBacktest.attach(settings, entry);
     expect(copied.management).toMatchObject({ backtest: { id: entry.id }, name: "Run" });
     expect(configHash.of(copied)).toBe(configHash.of(settings));
+  });
+
+  it("the Runner, Auto Entry and Auto Exit switches are not hashed; how it trades still is", () => {
+    const withRuntime = (runtime: Record<string, unknown>) => ({ ...settings, runtime: { ...settings.runtime, ...runtime } });
+    const base = configHash.of(withRuntime({ autoEntryEnabled: true, autoExitEnabled: true, runnerEnabled: true }));
+    expect(configHash.of(withRuntime({ autoEntryEnabled: false, autoExitEnabled: false, runnerEnabled: false }))).toBe(base);
+    expect(configHash.of(settings)).toBe(base);
+    expect(configHash.of(withRuntime({ entrySignalBypass: true }))).not.toBe(configHash.of(withRuntime({ entrySignalBypass: false })));
+    expect(configHash.of(withRuntime({ autoEntryDailyPnlLimitUSDT: -30 }))).not.toBe(
+      configHash.of(withRuntime({ autoEntryDailyPnlLimitUSDT: -50 })),
+    );
+  });
+
+  it("a hash made by an older hash recipe is not compared", () => {
+    const reference = configBacktest.fromEntry(entry)!;
+    expect(configBacktest.current(reference)).toBe(reference);
+    // Saved before recipe versions existed: version 1.
+    const { hv: _hv, ...old } = reference;
+    expect(configBacktest.current(old)).toEqual({ ...old, hash: undefined });
+    expect(configBacktest.current(old)).not.toHaveProperty("hash");
+    expect(runtimeMcpConfigBacktest.statusOf(configBacktest.current(old), "zzzzz")).toBe("linked");
+    // The version survives a save, and is dropped with a missing hash.
+    expect(configBacktest.normalize(reference)?.hv).toBe(configHash.version);
+    expect(configBacktest.normalize({ ...reference, hash: undefined })).not.toHaveProperty("hv");
+    expect(configBacktest.current(undefined)).toBeUndefined();
   });
 
   it("a saved run drops an older run's reference from its settings", () => {

@@ -8,8 +8,10 @@
  *
  * Hashed: `management` except its name, description, safe-haven targets and
  * backtest reference;
- * `runtime` except the sandbox switch, notifications, MCP tokens,
- * withdrawals, safe haven and the PnL history bucket; and, for each ENABLED
+ * `runtime` except the Runner, Auto Entry and Auto Exit switches (they say
+ * whether the instance trades now, not how), the sandbox switch,
+ * notifications, MCP tokens, withdrawals, safe haven and the PnL history
+ * bucket; and, for each ENABLED
  * account, its slug, type, sandbox starting balance and Trading settings
  * (without notes); not its credentials, name, or exchange position mode,
  * which are account setup. A disabled account does not trade,
@@ -28,11 +30,29 @@ const MANAGEMENT_SKIP = new Set([
   "backtest",
 ]);
 /** Runtime fields that do not change how the engine trades. */
-const RUNTIME_SKIP = new Set(["sandboxEnabled", "notification", "mcp", "withdrawal", "safeHaven", "pnlHistoryBucketMinutes"]);
+const RUNTIME_SKIP = new Set([
+  // "Do I want it trading now": an operating switch, not a trading setting.
+  "runnerEnabled",
+  "autoEntryEnabled",
+  "autoExitEnabled",
+  "sandboxEnabled",
+  "notification",
+  "mcp",
+  "withdrawal",
+  "safeHaven",
+  "pnlHistoryBucketMinutes",
+]);
 /** Trading fields that are free text. */
 const TRADING_SKIP = new Set(["notes"]);
 
 const HASH_LENGTH = 5;
+/**
+ * The recipe's version. Raise it whenever what is hashed changes: a hash
+ * stored under an older recipe (`management.backtest.hash`) can then be told
+ * apart instead of reading as "the settings changed".
+ * 1: first recipe. 2: Runner, Auto Entry and Auto Exit left out.
+ */
+const VERSION = 2;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -179,6 +199,6 @@ function describe(difference: ConfigDifference, limit = 48): string {
   return `${difference.path}: ${short(difference.a)} → ${short(difference.b)}`;
 }
 
-const configHash = { describe, diff, diffIdentities, identity, of } as const;
+const configHash = { describe, diff, diffIdentities, identity, of, version: VERSION } as const;
 
 export default configHash;

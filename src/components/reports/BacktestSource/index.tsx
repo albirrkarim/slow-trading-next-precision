@@ -5,6 +5,7 @@ import { Box, Chip, IconButton, Tooltip, Typography } from "@mui/material";
 
 import ButtonDialog from "@/components/ui/ButtonDialog";
 import type { RuntimeConfigBacktest } from "@/lib/system/runtime";
+import configBacktest from "@/lib/system/runtime/config-backtest";
 
 import BacktestSourceDetails from "./BacktestSourceDetails";
 import backtestMetrics from "./metrics";
@@ -14,13 +15,15 @@ import backtestMetrics from "./metrics";
  * config with its headline metrics, and a button for the full run.
  */
 export default function BacktestSource({
-  backtest,
+  backtest: saved,
   configHash,
 }: {
   backtest: RuntimeConfigBacktest | undefined;
   /** Config hash of the settings running now. */
   configHash?: string;
 }) {
+  // A hash from an older hash recipe is not compared, so it never reads as "changed".
+  const backtest = configBacktest.current(saved);
   if (!backtest) {
     return (
       <Typography color="text.secondary" component="div" sx={{ mt: 1 }} variant="caption">
