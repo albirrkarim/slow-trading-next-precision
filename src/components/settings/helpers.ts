@@ -109,6 +109,7 @@ export function makeConfigDraft(state: DashboardState): ConfigDraft {
       volatilityThreshold: state.config.volatilityThreshold,
       blackSwan: structuredClone(state.config.blackSwan),
       indicators: structuredClone(state.config.indicators),
+      backtest: structuredClone(state.config.backtest),
     },
     runtime,
     accounts: state.accounts.map((account) => structuredClone(account)),

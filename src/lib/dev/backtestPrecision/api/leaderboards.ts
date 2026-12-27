@@ -56,6 +56,8 @@ export default async function backtestLeaderboardsHandler(
     const production = await runtimeStorage.catalog
       .ensure()
       .then((catalog) => ({
+        // PROD:CONFIG_BACKTEST — the saved run production was copied from.
+        backtestId: catalog.config.management.backtest?.id,
         config: configHash.identity(catalog.config),
         hash: configHash.of(catalog.config),
       }))

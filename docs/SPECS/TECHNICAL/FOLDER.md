@@ -159,6 +159,7 @@ lives in the module beside them.
 | `treasury.ts`, `balance-gain.ts`, `open-positions.ts` | `treasury_read`. |
 | `history.ts`, `history-pagination.ts`, `finance-summary.ts` | `trade_history_read`, `finance_summary`. |
 | `monitoring.ts`, `engine-state.ts` | `monitoring_snapshot_read`, `engine_state_read`. |
+| `config-backtest.ts` | `config_backtest_read`. |
 | `tokens.ts`, `identity.ts` | Token auth and permissions; server name and instructions. |
 | `index.ts` | Registers `systemTools` and exports `runtimeMcp`. |
 

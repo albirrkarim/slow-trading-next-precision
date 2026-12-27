@@ -7,7 +7,8 @@ import { Box, Stack, Typography } from "@mui/material";
 import ConfigHashChip, { CONFIG_HASH_HELP } from "@/components/ui/ConfigHashChip";
 import HeaderMetrics from "@/components/ui/HeaderMetrics";
 import { getCustomAccountTradingConfig } from "./account-trading-summary";
-import type { RuntimeAccountConfig } from "@/lib/system/runtime";
+import type { RuntimeAccountConfig, RuntimeConfigBacktest } from "@/lib/system/runtime";
+import BacktestSource from "./BacktestSource";
 
 type SummaryAccount = Pick<
   RuntimeAccountConfig,
@@ -16,6 +17,8 @@ type SummaryAccount = Pick<
 
 interface SystemAccountSummaryProps {
   accounts: SummaryAccount[];
+  /** PROD:CONFIG_BACKTEST — the saved backtest run the config was copied from. */
+  backtest?: RuntimeConfigBacktest;
   /** PROD:CONFIG_HASH — fingerprint of the saved trading settings. */
   configHash?: string;
   description?: string;
@@ -117,6 +120,7 @@ function AccountSummary({
 
 export default function SystemAccountSummary({
   accounts,
+  backtest,
   configHash,
   description,
 }: SystemAccountSummaryProps) {
@@ -167,6 +171,7 @@ export default function SystemAccountSummary({
             />
           </Box>
         )}
+        {configHash && <BacktestSource backtest={backtest} configHash={configHash} />}
       </Box>
 
       <Box sx={{ minWidth: 0 }}>

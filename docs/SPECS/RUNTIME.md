@@ -85,7 +85,7 @@ hash is equal everywhere it is shown:
 Hashed:
 
 - `management`, except `name`, `description`, `safePercentPerMonth`,
-  `safeUSDTPerMonth` and `minimalAssetOnTrade`. Symbols are upper-cased,
+  `safeUSDTPerMonth`, `minimalAssetOnTrade` and `backtest`. Symbols are upper-cased,
   de-duplicated and sorted.
 - `runtime`, except `sandboxEnabled`, `notification`, `mcp`, `withdrawal`,
   `safeHaven` and `pnlHistoryBucketMinutes`.
@@ -100,6 +100,53 @@ it, so runs of one config over different ranges share a hash.
 
 A field added to the settings later is hashed by default. Runs saved before
 the field existed then stop matching production until they are run again.
+
+#### Backtest behind the config
+
+Code tag: `PROD:CONFIG_BACKTEST` (`src/lib/system/runtime/config-backtest.ts`)
+
+`management.backtest` names the saved backtest run a config was copied from. It
+is the leaderboard entry without `backtestConfig.settings` (the settings are
+the config it sits in), plus `hash`, the config hash of the run's settings:
+
+```json
+{ "id", "t", "label", "favorite", "cacheKey", "hash",
+  "backtestConfig": { "range", "name", "..." },
+  "leaderboard": { "gainPct", "cagrPct", "winRate", "..." } }
+```
+
+It is a label, not a setting: the engine never reads it and the config hash
+leaves it out.
+
+- Backtest leaderboards, Copy config: the copied settings carry
+  `management.backtest` for that row. Restoring them in Settings → Backup and
+  saving links the run to the instance.
+- A saved leaderboard entry never keeps `settings.management.backtest`: it is
+  removed before the entry id is computed, so a run started from production
+  settings keeps its identity and runs are not nested in one another.
+- Saving settings whose draft has no `management.backtest` removes the saved
+  reference (the dialog sends `null`); an update that omits the key keeps it.
+- Dashboard System overview: the run's label and range with Gain, CAGR, Win
+  Rate and Avg Monthly, and a button opening every leaderboard metric. When
+  the running config hash differs from `backtest.hash` it says the settings
+  changed since the backtest.
+- Backtest leaderboards: the row whose id equals production's
+  `management.backtest.id` is outlined and marked "In production" (green), or
+  "In production · changed" (amber) once production's hash differs from the
+  row's. The toolbar names the run and scrolls to it.
+- The config-change log records a change of the linked run as one
+  `management.backtest.id` entry.
+
+**MCP config-backtest contract**
+
+The read-only `config_backtest_read` tool (permission `trade_history.read`,
+no arguments) returns `instanceName`, `generatedAt`, `configHash` (of the
+settings running now), `backtest` (the reference above, or `null`), `message`
+and `status`: `linked` when the settings still have the backtest's hash (or
+the reference has no hash), `changed` when they differ, `none` when no
+backtest is linked.
+
+TC: `PROD:MCP_CONFIG_BACKTEST`
 
 ### A.1 Production stages
 

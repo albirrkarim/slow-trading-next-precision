@@ -6,6 +6,7 @@ import indicatorConfig from "@/lib/features/indicators/config";
 import blackSwan from "../trading/black-swan";
 import runtimeAccountConfig from "../runtime/account-config";
 import runtimeAccounts from "../runtime/accounts";
+import configBacktest from "../runtime/config-backtest";
 import runtimeCredentials from "../runtime/credentials";
 import runtimeDefaults from "../runtime/defaults";
 import runtimeNormalize from "../runtime/normalize";
@@ -88,6 +89,16 @@ function collectConfigChanges(
   previous: unknown,
   next: unknown,
 ): void {
+  // PROD:CONFIG_BACKTEST — one change naming the run, not one per metric.
+  if (path === "management.backtest") {
+    const previousId = isRecord(previous) ? previous.id : undefined;
+    const nextId = isRecord(next) ? next.id : undefined;
+    if (previousId !== nextId) {
+      changes.push({ path: `${path}.id`, previous: previousId, next: nextId });
+    }
+    return;
+  }
+
   if (isRecord(previous) && isRecord(next)) {
     const keys = new Set([
       ...Object.keys(previous),
@@ -469,6 +480,12 @@ async function update(
       indicators: indicatorConfig.normalize(
         input.config.indicators ?? effective.indicators,
       ),
+      // PROD:CONFIG_BACKTEST — an absent key keeps the saved reference; the
+      // settings dialog sends null to remove it (JSON drops `undefined`).
+      backtest:
+        input.config.backtest === undefined
+          ? effective.backtest
+          : configBacktest.normalize(input.config.backtest),
     };
     config.management = runtimeAccountConfig.shared.fromEffective(
       config.management,

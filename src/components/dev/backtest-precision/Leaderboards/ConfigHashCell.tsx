@@ -13,6 +13,8 @@ export interface ProductionConfigHash {
     /** The hashed part of the settings (`configHash.identity`); no credentials. */
     config?: Record<string, unknown>;
     hash?: string;
+    /** PROD:CONFIG_BACKTEST — id of the saved run production was copied from. */
+    backtestId?: string;
 }
 
 /**
@@ -32,7 +34,7 @@ export function ConfigHashCell({
     const match = Boolean(hash) && hash === production?.hash;
     const tooltip = useMemo(() => {
         if (!production?.hash) return undefined;
-        if (match) return "We use this in production.\nThis instance runs exactly these trading settings. Click to copy the hash.";
+        if (match) return "Same trading settings as production.\nThis instance runs exactly these settings. Click to copy the hash.";
         const differences = configHash.diffIdentities(
             configHash.identity(settings),
             production.config,
@@ -60,7 +62,7 @@ export function ConfigHashCell({
                     sx={{ whiteSpace: "nowrap" }}
                     variant="caption"
                 >
-                    in production
+                    {production?.backtestId ? "same settings" : "in production"}
                 </Typography>
             )}
         </Box>

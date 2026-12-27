@@ -1,5 +1,6 @@
 import type { RuntimeMcpTool } from "../types";
 import balanceTools from "./balance";
+import configBacktestTools from "./config-backtest";
 import engineStateTools from "./engine-state";
 import historyTools from "./history";
 import monitoringTools from "./monitoring";
@@ -10,6 +11,7 @@ const systemTools: RuntimeMcpTool[] = [
   ...balanceTools,
   ...treasuryTools,
   ...historyTools,
+  ...configBacktestTools,
   ...monitoringTools,
   ...engineStateTools,
 ];

@@ -15,7 +15,7 @@ export const HEADER_GROUPS: HeaderGroup[] = [
     {
         id: "configHash",
         label: "Hash",
-        tooltip: "Config hash — a 5-character fingerprint of the trading settings this run used.\nGreen with \"in production\" = this instance runs exactly these settings, so the run still describes production.\nOther rows: hover the hash to see which settings production has changed.\nThe same hash appears on the dashboard's System overview and in Settings → Backup.\nCovers coins, volatility and Black Swan rules, runtime rules, and each enabled account's Trading settings and sandbox balance; not names, notes, API keys, notifications or the sandbox/live switch. The backtest range is not part of it, so a 1-year and a 2-year run of one config share a hash.\nSource: backtestConfig.settings on the saved entry.",
+        tooltip: "Config hash — a 5-character fingerprint of the trading settings this run used.\nGreen = this instance runs exactly these settings, so the run still describes production.\nThe run production was copied from is outlined and marked \"In production\" next to its label (amber \"changed\" once production's settings differ from it).\nOther rows: hover the hash to see which settings production has changed.\nThe same hash appears on the dashboard's System overview and in Settings → Backup.\nCovers coins, volatility and Black Swan rules, runtime rules, and each enabled account's Trading settings and sandbox balance; not names, notes, API keys, notifications or the sandbox/live switch. The backtest range is not part of it, so a 1-year and a 2-year run of one config share a hash.\nSource: backtestConfig.settings on the saved entry.",
     },
     {
         id: "t",

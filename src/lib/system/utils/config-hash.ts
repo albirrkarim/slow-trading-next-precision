@@ -6,7 +6,8 @@
  * or rotating an API key keeps the hash. Pure: the same function runs on the
  * server (dashboard state) and in the browser (leaderboard, Backup tab).
  *
- * Hashed: `management` except its name, description and safe-haven targets;
+ * Hashed: `management` except its name, description, safe-haven targets and
+ * backtest reference;
  * `runtime` except the sandbox switch, notifications, MCP tokens,
  * withdrawals, safe haven and the PnL history bucket; and, for each ENABLED
  * account, its slug, type, sandbox starting balance and Trading settings
@@ -17,7 +18,15 @@
  */
 
 /** Management fields that do not change how the engine trades. */
-const MANAGEMENT_SKIP = new Set(["name", "description", "safePercentPerMonth", "safeUSDTPerMonth", "minimalAssetOnTrade"]);
+const MANAGEMENT_SKIP = new Set([
+  "name",
+  "description",
+  "safePercentPerMonth",
+  "safeUSDTPerMonth",
+  "minimalAssetOnTrade",
+  // PROD:CONFIG_BACKTEST — the run the config was copied from is a label.
+  "backtest",
+]);
 /** Runtime fields that do not change how the engine trades. */
 const RUNTIME_SKIP = new Set(["sandboxEnabled", "notification", "mcp", "withdrawal", "safeHaven", "pnlHistoryBucketMinutes"]);
 /** Trading fields that are free text. */

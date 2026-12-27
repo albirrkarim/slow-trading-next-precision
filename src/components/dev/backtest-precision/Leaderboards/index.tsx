@@ -98,6 +98,7 @@ function LeaderboardsContent({
         orderBy,
         production,
         productionMatches,
+        productionSource,
         profiles,
         remove,
         selectProfile,
@@ -125,8 +126,9 @@ function LeaderboardsContent({
                 onProfilesChanged={() => void load()}
                 onRefresh={() => void load()}
                 onSelectProfile={selectProfile}
-                productionHash={production?.hash}
+                production={production}
                 productionMatches={productionMatches}
+                productionSource={productionSource}
                 profiles={profiles}
             />
             {error && (

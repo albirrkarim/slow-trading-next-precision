@@ -13,10 +13,12 @@ import {
     readLeaf,
     scoreEntries,
 } from "@/lib/dev/backtestPrecision/leaderboards/leaves";
+import configBacktest from "@/lib/system/runtime/config-backtest";
 import configHash from "@/lib/system/utils/config-hash";
 import type { BacktestConfig } from "../types";
 
 import type { ProductionConfigHash } from "./ConfigHashCell";
+import type { ProductionSourceRun } from "./ProductionConfigStatus";
 
 import {
     applyColumnVisibility,
@@ -125,11 +127,21 @@ export function useLeaderboardData() {
         }
     };
 
-    /** Copies the settings draft — pasteable into Settings > Backup > Restore. */
+    /**
+     * Copies the settings draft — pasteable into Settings > Backup > Restore.
+     * PROD:CONFIG_BACKTEST — `management.backtest` names this run, so the
+     * instance that restores it knows which backtest stands behind it.
+     */
     const copyConfig = async (entry: BacktestLeaderboardEntry) => {
         const config = entry.backtestConfig as BacktestConfig;
         await navigator.clipboard.writeText(
-            JSON.stringify(config?.settings ?? config, null, 2),
+            JSON.stringify(
+                config?.settings
+                    ? configBacktest.attach(config.settings, entry)
+                    : config,
+                null,
+                2,
+            ),
         );
     };
 
@@ -201,6 +213,23 @@ export function useLeaderboardData() {
                 : 0,
         [configHashes, production],
     );
+
+    /** PROD:CONFIG_BACKTEST — the saved run production was copied from. */
+    const productionSource = useMemo<ProductionSourceRun | undefined>(() => {
+        const id = production?.backtestId;
+        if (!id) return undefined;
+        const entry = entries.find((candidate) => candidate.id === id);
+        const config = entry?.backtestConfig as BacktestConfig | undefined;
+        return {
+            current: configHashes.get(id) === production.hash,
+            id,
+            name: entry
+                ? [entry.label?.trim() || config?.name?.trim() || id, config?.range]
+                      .filter(Boolean)
+                      .join(" · ")
+                : undefined,
+        };
+    }, [configHashes, entries, production]);
 
     /** Leaf reader with the profile score and config hash pseudo-columns overlaid. */
     const leafValue = useCallback(
@@ -285,6 +314,7 @@ export function useLeaderboardData() {
         orderBy,
         production,
         productionMatches,
+        productionSource,
         profiles,
         remove,
         selectProfile,

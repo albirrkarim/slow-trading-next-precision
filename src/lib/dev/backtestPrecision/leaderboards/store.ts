@@ -1,6 +1,7 @@
 import { createHash } from "crypto";
 import fs from "fs-extra";
 import path from "path";
+import configBacktest from "@/lib/system/runtime/config-backtest";
 import { jsonFile } from "@/lib/system/storage";
 import type {
   BacktestLeaderboardEntry,
@@ -138,7 +139,9 @@ async function save(input: {
   label?: string;
   leaderboard: BacktestLeaderboardMetrics;
 }): Promise<BacktestLeaderboardEntry> {
-  const id = entryId(input.backtestConfig);
+  // PROD:CONFIG_BACKTEST — a run never carries an older run's reference.
+  const backtestConfig = configBacktest.strip(input.backtestConfig);
+  const id = entryId(backtestConfig);
   // Collapse earlier saves of this same config — including entries minted
   // under the old run-scoped hash schemes — into this canonical id. The
   // favorite flag survives the merge.
@@ -152,7 +155,7 @@ async function save(input: {
   const entry: BacktestLeaderboardEntry = {
     id,
     t: Date.now(),
-    backtestConfig: input.backtestConfig,
+    backtestConfig,
     cacheKey: input.cacheKey,
     label: input.label,
     leaderboard: input.leaderboard,

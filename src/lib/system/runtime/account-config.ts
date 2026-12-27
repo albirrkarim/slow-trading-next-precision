@@ -66,6 +66,7 @@ export const SHARED_STRATEGY_CONFIG_KEYS = [
 
 /** Management-owned keys on the flat effective config. */
 export const SHARED_MANAGEMENT_CONFIG_KEYS = [
+  "backtest",
   "blackSwan",
   "decisionEngineVersion",
   "description",

@@ -8,6 +8,7 @@ import StarOutlineIcon from "@mui/icons-material/StarOutline";
 import UploadIcon from "@mui/icons-material/Upload";
 import {
     Box,
+    Chip,
     IconButton,
     TableCell,
     TableRow,
@@ -50,6 +51,10 @@ export function LeaderboardRow(props: {
         onToggleFavorite,
         production,
     } = props;
+
+    // PROD:CONFIG_BACKTEST — the run production was copied from.
+    const isSource = Boolean(production?.backtestId) && production?.backtestId === entry.id;
+    const sourceCurrent = isSource && leafValue(entry, "configHash") === production?.hash;
 
     const renderCell = (entryRow: BacktestLeaderboardEntry, fieldId: string) => {
         const value = leafValue(entryRow, fieldId);
@@ -100,6 +105,26 @@ export function LeaderboardRow(props: {
                       ? (
                           <Box>
                               {labelText}
+                              {isSource && (
+                                  <Tooltip
+                                      title={
+                                          sourceCurrent
+                                              ? "We use this in production. Production was copied from this run and still runs exactly its settings."
+                                              : "Production was copied from this run, but its settings have changed since. Hover the hash for what changed."
+                                      }
+                                  >
+                                      <Chip
+                                          color={sourceCurrent ? "success" : "warning"}
+                                          label={
+                                              sourceCurrent
+                                                  ? "In production"
+                                                  : "In production · changed"
+                                          }
+                                          size="small"
+                                          sx={{ ml: 1 }}
+                                      />
+                                  </Tooltip>
+                              )}
                               {coinCsv && (
                                   <Typography
                                       color="text.secondary"
@@ -136,7 +161,19 @@ export function LeaderboardRow(props: {
     };
 
     return (
-        <TableRow hover>
+        <TableRow
+            data-entry-id={entry.id}
+            hover
+            sx={
+                isSource
+                    ? {
+                          outline: "2px solid",
+                          outlineColor: sourceCurrent ? "success.main" : "warning.main",
+                          outlineOffset: "-2px",
+                      }
+                    : undefined
+            }
+        >
             <TableCell>
                 <Tooltip
                     title={

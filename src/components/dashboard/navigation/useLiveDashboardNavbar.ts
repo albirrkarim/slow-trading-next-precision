@@ -148,6 +148,9 @@ export function useLiveDashboardNavbar({
         config: {
           ...configDraft.management,
           strategy: configDraft.management.strategy ?? "",
+          // PROD:CONFIG_BACKTEST — null removes a reference the draft no
+          // longer has (a restored config that came from no saved run).
+          backtest: configDraft.management.backtest ?? null,
         },
         ...runtime,
         account: selectedAccountSlug,

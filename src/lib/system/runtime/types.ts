@@ -297,6 +297,36 @@ export interface RuntimeManagementConfig {
    * disables every indicator. Normalized on save.
    */
   indicators?: FeatureIndicatorConfig[];
+  /**
+   * PROD:CONFIG_BACKTEST — the saved backtest run this config was copied
+   * from. A label only: the engine never reads it and the config hash
+   * leaves it out. Absent when the config did not come from a saved run.
+   */
+  backtest?: RuntimeConfigBacktest;
+}
+
+/**
+ * PROD:CONFIG_BACKTEST — a saved backtest leaderboard entry without its
+ * settings (they are the config this sits in), kept on `management.backtest`.
+ */
+export interface RuntimeConfigBacktest {
+  /** The leaderboard entry id (`storage/leaderboards/results/<id>.json`). */
+  id: string;
+  /** When the run was saved, in ms. */
+  t: number;
+  label?: string;
+  favorite?: boolean;
+  /** Result-cache key of the run, when it had one. */
+  cacheKey?: string;
+  /**
+   * Config hash of the run's settings when it was copied. Differs from the
+   * instance's current hash once the settings have changed since.
+   */
+  hash?: string;
+  /** The run's options (range, name, …) without `settings`. */
+  backtestConfig: Record<string, unknown>;
+  /** The run's leaderboard metrics, as saved (`BacktestLeaderboardMetrics`). */
+  leaderboard: Record<string, unknown>;
 }
 
 /** Global runtime controls shared by every runtime environment. */
