@@ -59,6 +59,48 @@ separately and are never included in the configuration difference.
 
 TC: `PROD:MULTI_ACCOUNT_TRADING_CONFIG_SUMMARY`
 
+#### Config hash
+
+Code tag: `PROD:CONFIG_HASH` (`src/lib/system/utils/config-hash.ts`)
+
+A config hash is a 5-character fingerprint (lowercase letters and digits) of
+the trading settings in a settings config (`{ management, runtime, accounts }`).
+Two configs with the same hash trade the same way. It answers "which backtest
+do the production settings come from, and have they changed since?".
+
+The same pure function computes it on the server and in the browser, so the
+hash is equal everywhere it is shown:
+
+- Dashboard System overview: "Running config" with the hash of the saved
+  settings (`RuntimeDashboardState.configHash`).
+- Backtest leaderboards: a Hash column per saved run. A run whose hash equals
+  this instance's hash is filled green and marked "in production", with the
+  tooltip "We use this in production". For other runs the tooltip lists the
+  settings production has changed. The toolbar shows the production hash and
+  how many saved runs match it.
+- Settings → Backup: the hash of the current draft under Copy Config, and under
+  Restore Config the hash of the pasted config with its differences from the
+  current draft.
+
+Hashed:
+
+- `management`, except `name`, `description`, `safePercentPerMonth`,
+  `safeUSDTPerMonth` and `minimalAssetOnTrade`. Symbols are upper-cased,
+  de-duplicated and sorted.
+- `runtime`, except `sandboxEnabled`, `notification`, `mcp`, `withdrawal`,
+  `safeHaven` and `pnlHistoryBucketMinutes`.
+- For each enabled account, sorted by slug: `slug`, `type`,
+  `sandbox.initialBalanceUSDT` and `trading` without `notes`.
+
+Not hashed: disabled accounts, account names and descriptions, credentials,
+timestamps, the exchange position mode, the sub-account flag and the leverage
+cap. Disabling an account changes the hash; editing a disabled account does
+not. Object key order never changes the hash. The backtest range is not part of
+it, so runs of one config over different ranges share a hash.
+
+A field added to the settings later is hashed by default. Runs saved before
+the field existed then stop matching production until they are run again.
+
 ### A.1 Production stages
 
 The production runner is split into four independently scheduled stages. The

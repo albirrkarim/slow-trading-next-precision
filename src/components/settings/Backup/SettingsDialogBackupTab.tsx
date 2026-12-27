@@ -13,7 +13,12 @@ import {
   Typography,
 } from "@mui/material";
 
+import ConfigHashChip from "@/components/ui/ConfigHashChip";
+import JsonTreeViewer from "@/components/ui/JsonTreeViewer";
+import configHash from "@/lib/system/utils/config-hash";
+
 import type { ConfigDraft, ConfigDraftSetter } from "../settings-types";
+import RestoreConfigHash from "./RestoreConfigHash";
 
 const REQUIRED_CONFIG_KEYS = [
   "management",
@@ -103,6 +108,7 @@ export default function SettingsDialogBackupTab({
     () => stringifyConfigBackup(configDraft),
     [configDraft],
   );
+  const draftHash = useMemo(() => configHash.of(configDraft), [configDraft]);
   const [importJson, setImportJson] = useState("");
   const [message, setMessage] = useState<{
     severity: "error" | "success";
@@ -119,7 +125,7 @@ export default function SettingsDialogBackupTab({
     } catch {
       setMessage({
         severity: "error",
-        text: "Could not access the clipboard. Select and copy the JSON manually.",
+        text: "Could not access the clipboard. Choose Expand all, then select and copy the JSON manually.",
       });
     }
   };
@@ -160,22 +166,16 @@ export default function SettingsDialogBackupTab({
               <Typography fontWeight={700} variant="subtitle1">
                 Copy Config
               </Typography>
-              <Typography color="text.secondary" variant="caption">
-                Current settings draft
-              </Typography>
+              <Box sx={{ alignItems: "center", display: "flex", gap: 1 }}>
+                <Typography color="text.secondary" variant="caption">
+                  Current settings draft
+                </Typography>
+                <ConfigHashChip hash={draftHash} />
+              </Box>
             </Box>
-            <TextField
-              fullWidth
-              maxRows={22}
-              minRows={14}
-              multiline
-              slotProps={{
-                htmlInput: {
-                  "aria-label": "Current full configuration JSON",
-                  readOnly: true,
-                },
-              }}
-              value={backupJson}
+            <JsonTreeViewer
+              ariaLabel="Current full configuration JSON"
+              value={configDraft}
             />
             <Button
               onClick={() => {
@@ -215,6 +215,10 @@ export default function SettingsDialogBackupTab({
                 },
               }}
               value={importJson}
+            />
+            <RestoreConfigHash
+              configDraft={configDraft}
+              importJson={importJson}
             />
             <Button
               disabled={!importJson.trim()}

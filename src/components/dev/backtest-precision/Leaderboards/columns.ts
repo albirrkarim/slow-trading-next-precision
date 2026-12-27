@@ -13,6 +13,11 @@ export const HEADER_GROUPS: HeaderGroup[] = [
         tooltip: "Name of this saved run.\nFalls back to the backtest name or date range when no label was set.\nThe entry id is a content hash of the config — re-saving the same config overwrites it, so reruns update metrics in place.\nSource: entry.label → backtestConfig.name → range → id (storage/leaderboards/[hash].json).",
     },
     {
+        id: "configHash",
+        label: "Hash",
+        tooltip: "Config hash — a 5-character fingerprint of the trading settings this run used.\nGreen with \"in production\" = this instance runs exactly these settings, so the run still describes production.\nOther rows: hover the hash to see which settings production has changed.\nThe same hash appears on the dashboard's System overview and in Settings → Backup.\nCovers coins, volatility and Black Swan rules, runtime rules, and each enabled account's Trading settings and sandbox balance; not names, notes, API keys, notifications or the sandbox/live switch. The backtest range is not part of it, so a 1-year and a 2-year run of one config share a hash.\nSource: backtestConfig.settings on the saved entry.",
+    },
+    {
         id: "t",
         label: "Saved At",
         tooltip: "When the run was persisted via the \"Save run to leaderboards\" button.\nShown in WIB (Asia/Jakarta), DD MMM [YYYY] HH:mm 24h — the year appears only when it differs from the current one.\nSource: entry.t on the saved file (storage/leaderboards/[hash].json).",

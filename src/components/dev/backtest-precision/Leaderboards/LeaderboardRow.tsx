@@ -19,6 +19,8 @@ import type { BacktestLeaderboardEntry } from "@/lib/dev/backtestPrecision/leade
 import type { BacktestConfig } from "../types";
 
 import type { HeaderGroup } from "./columns";
+import { ConfigHashCell } from "./ConfigHashCell";
+import type { ProductionConfigHash } from "./ConfigHashCell";
 import { formatCell, formatCoinSymbols, INVERT_FIELDS, TEXT_FIELDS } from "./fields";
 import { formatMinEquity, formatNumber, formatRangeWindow, formatTime, getGradientColor, labelGroupColor } from "./format";
 
@@ -33,6 +35,7 @@ export function LeaderboardRow(props: {
     onRemove: (id: string) => void;
     onRunEntry?: (entry: BacktestLeaderboardEntry) => void;
     onToggleFavorite: (entry: BacktestLeaderboardEntry) => void;
+    production?: ProductionConfigHash;
 }) {
     const {
         columnRanges,
@@ -45,6 +48,7 @@ export function LeaderboardRow(props: {
         onRemove,
         onRunEntry,
         onToggleFavorite,
+        production,
     } = props;
 
     const renderCell = (entryRow: BacktestLeaderboardEntry, fieldId: string) => {
@@ -81,6 +85,17 @@ export function LeaderboardRow(props: {
                     ? formatNumber(numeric)
                     : fieldId === "minEquity"
                     ? formatMinEquity(entryRow)
+                    : fieldId === "configHash"
+                    ? (
+                        <ConfigHashCell
+                            hash={typeof value === "string" ? value : undefined}
+                            production={production}
+                            settings={
+                                (entryRow.backtestConfig as BacktestConfig)
+                                    ?.settings
+                            }
+                        />
+                    )
                     : fieldId === "label"
                       ? (
                           <Box>

@@ -96,6 +96,8 @@ function LeaderboardsContent({
         loading,
         order,
         orderBy,
+        production,
+        productionMatches,
         profiles,
         remove,
         selectProfile,
@@ -123,6 +125,8 @@ function LeaderboardsContent({
                 onProfilesChanged={() => void load()}
                 onRefresh={() => void load()}
                 onSelectProfile={selectProfile}
+                productionHash={production?.hash}
+                productionMatches={productionMatches}
                 profiles={profiles}
             />
             {error && (
@@ -158,6 +162,7 @@ function LeaderboardsContent({
                                         onRemove={remove}
                                         onRunEntry={onRunConfig ? runEntry : undefined}
                                         onToggleFavorite={toggleFavorite}
+                                        production={production}
                                     />
                                 ))}
                                 {sortedEntries.length === 0 && (

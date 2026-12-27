@@ -4,6 +4,7 @@ import AccountCircleRoundedIcon from "@mui/icons-material/AccountCircleRounded";
 import { Box, Stack, Typography } from "@mui/material";
 
 
+import ConfigHashChip, { CONFIG_HASH_HELP } from "@/components/ui/ConfigHashChip";
 import HeaderMetrics from "@/components/ui/HeaderMetrics";
 import { getCustomAccountTradingConfig } from "./account-trading-summary";
 import type { RuntimeAccountConfig } from "@/lib/system/runtime";
@@ -15,6 +16,8 @@ type SummaryAccount = Pick<
 
 interface SystemAccountSummaryProps {
   accounts: SummaryAccount[];
+  /** PROD:CONFIG_HASH — fingerprint of the saved trading settings. */
+  configHash?: string;
   description?: string;
 }
 
@@ -114,6 +117,7 @@ function AccountSummary({
 
 export default function SystemAccountSummary({
   accounts,
+  configHash,
   description,
 }: SystemAccountSummaryProps) {
   const normalizedDescription = description?.trim();
@@ -152,6 +156,17 @@ export default function SystemAccountSummary({
         >
           {normalizedDescription || "No system description."}
         </Typography>
+        {configHash && (
+          <Box sx={{ alignItems: "center", display: "flex", gap: 1, mt: 1.5 }}>
+            <Typography color="text.secondary" variant="caption">
+              Running config
+            </Typography>
+            <ConfigHashChip
+              hash={configHash}
+              tooltip={`${CONFIG_HASH_HELP}\n\nCompare it with the Hash column of the backtest leaderboard to see which run these settings came from. Click to copy.`}
+            />
+          </Box>
+        )}
       </Box>
 
       <Box sx={{ minWidth: 0 }}>

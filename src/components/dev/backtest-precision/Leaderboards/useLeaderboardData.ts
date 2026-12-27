@@ -13,7 +13,10 @@ import {
     readLeaf,
     scoreEntries,
 } from "@/lib/dev/backtestPrecision/leaderboards/leaves";
+import configHash from "@/lib/system/utils/config-hash";
 import type { BacktestConfig } from "../types";
+
+import type { ProductionConfigHash } from "./ConfigHashCell";
 
 import {
     applyColumnVisibility,
@@ -32,6 +35,7 @@ export function useLeaderboardData() {
     const [activeProfileName, setActiveProfileName] = useState(
         readStoredProfileName,
     );
+    const [production, setProduction] = useState<ProductionConfigHash>();
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [orderBy, setOrderBy] = useState("leaderboard.gainPct");
@@ -50,7 +54,10 @@ export function useLeaderboardData() {
         setError(null);
         try {
             const [entriesResp, profilesResp] = await Promise.all([
-                axios.get<{ entries: BacktestLeaderboardEntry[] }>(
+                axios.get<{
+                    entries: BacktestLeaderboardEntry[];
+                    production?: ProductionConfigHash;
+                }>(
                     endpoints.dev.backtestPrecisionLeaderboards,
                 ),
                 axios.get<{ profiles: LeaderboardProfile[] }>(
@@ -58,6 +65,7 @@ export function useLeaderboardData() {
                 ),
             ]);
             setEntries(entriesResp.data.entries ?? []);
+            setProduction(entriesResp.data.production);
             const loadedProfiles = profilesResp.data.profiles ?? [];
             setProfiles(loadedProfiles);
             // A remembered profile sorts by its score once it exists.
@@ -169,13 +177,40 @@ export function useLeaderboardData() {
         [headerGroups, hiddenColumns],
     );
 
-    /** Leaf reader with the profile score pseudo-column overlaid. */
+    /** PROD:CONFIG_HASH — each entry's config hash, by entry id. */
+    const configHashes = useMemo(
+        () =>
+            new Map(
+                entries.map((entry) => [
+                    entry.id,
+                    configHash.of(
+                        (entry.backtestConfig as BacktestConfig)?.settings,
+                    ),
+                ]),
+            ),
+        [entries],
+    );
+
+    /** How many saved runs used the settings this instance runs now. */
+    const productionMatches = useMemo(
+        () =>
+            production?.hash
+                ? [...configHashes.values()].filter(
+                      (hash) => hash === production.hash,
+                  ).length
+                : 0,
+        [configHashes, production],
+    );
+
+    /** Leaf reader with the profile score and config hash pseudo-columns overlaid. */
     const leafValue = useCallback(
         (entry: BacktestLeaderboardEntry, fieldId: string): unknown =>
             fieldId === "profileScore"
                 ? scores?.get(entry.id)?.score
-                : readLeaf(entry, fieldId),
-        [scores],
+                : fieldId === "configHash"
+                  ? configHashes.get(entry.id)
+                  : readLeaf(entry, fieldId),
+        [configHashes, scores],
     );
 
     /**
@@ -248,6 +283,8 @@ export function useLeaderboardData() {
         loading,
         order,
         orderBy,
+        production,
+        productionMatches,
         profiles,
         remove,
         selectProfile,

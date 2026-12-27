@@ -238,6 +238,7 @@ export default function DynamicTradeHistoryPage({
         {dashboardState && (
           <SystemAccountSummary
             accounts={dashboardState.accounts}
+            configHash={dashboardState.configHash}
             description={dashboardState.config.description}
           />
         )}

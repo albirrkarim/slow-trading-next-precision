@@ -2,6 +2,8 @@ import type { NextApiRequest, NextApiResponse } from "next";
 import path from "path";
 import systemConfig from "@/lib/system/config";
 import sanitize from "@/lib/system/storage/sanitize";
+import { runtimeStorage } from "@/lib/system/storage";
+import configHash from "@/lib/system/utils/config-hash";
 import backtestResultCache from "./cache";
 import backtestLeaderboards from "../leaderboards";
 import type { BacktestPrecisionResult } from "../backtest/backtest-precision-types";
@@ -48,7 +50,17 @@ export default async function backtestLeaderboardsHandler(
   }
 
   if (req.method === "GET") {
-    res.json({ entries: await backtestLeaderboards.store.list() });
+    // PROD:CONFIG_HASH — this instance's saved settings, so the page can mark
+    // the runs that used them and say how the others differ. Only the hashed
+    // part is sent: it holds no credentials.
+    const production = await runtimeStorage.catalog
+      .ensure()
+      .then((catalog) => ({
+        config: configHash.identity(catalog.config),
+        hash: configHash.of(catalog.config),
+      }))
+      .catch(() => undefined);
+    res.json({ entries: await backtestLeaderboards.store.list(), production });
     return;
   }
 

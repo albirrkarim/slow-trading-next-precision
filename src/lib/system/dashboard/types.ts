@@ -75,6 +75,12 @@ export interface RuntimeDashboardState {
   };
   /** Flat strategy configuration rendered by the dashboard. */
   config: RuntimeEffectiveConfig;
+  /**
+   * PROD:CONFIG_HASH — fingerprint of the saved trading settings (see
+   * `utils/config-hash`). Equal to a backtest leaderboard row's hash when
+   * that run used the same settings.
+   */
+  configHash?: string;
   /** Runtime controls rendered by the dashboard. */
   runtime: RuntimeDashboardRuntimeConfig;
   /** Current persisted portfolio-wide protection status and evidence. */

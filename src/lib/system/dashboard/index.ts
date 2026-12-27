@@ -28,6 +28,7 @@ import type {
   RuntimeSystemStatus,
 } from "../storage/runtime";
 import blackSwan from "../trading/black-swan";
+import configHash from "../utils/config-hash";
 import reporting from "../trading/reporting";
 import type { RuntimeHistoryPosition } from "../trading/types";
 import type {
@@ -366,6 +367,8 @@ function buildState(params: {
       volatilityThresholdPct: resolveVolatilityThreshold(config.management),
     },
     config: effective,
+    // PROD:CONFIG_HASH — of the whole saved config, whatever the account filter.
+    configHash: configHash.of(config),
     runtime: toDashboardRuntime(config.runtime),
     blackSwan: clone(status.blackSwan ?? blackSwan.state.create()),
     blackSwanTimeline:
