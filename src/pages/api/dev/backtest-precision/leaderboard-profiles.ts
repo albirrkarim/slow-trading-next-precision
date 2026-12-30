@@ -30,10 +30,14 @@ export default async function backtestLeaderboardProfilesHandler(
 
   if (req.method === "POST") {
     const body = isRecord(req.body) ? req.body : {};
-    const result = await backtestLeaderboards.profiles.save({
-      name: body.name,
-      weights: isRecord(body.weights) ? body.weights : {},
-    });
+    const result = await backtestLeaderboards.profiles.save(
+      {
+        desc: body.desc,
+        name: body.name,
+        weights: isRecord(body.weights) ? body.weights : {},
+      },
+      typeof body.from === "string" ? body.from : undefined,
+    );
     if (!result.profile) {
       res.status(400).json({ error: result.error });
       return;

@@ -76,6 +76,8 @@ export interface BacktestLeaderboardMetrics {
  */
 export interface LeaderboardProfile {
   name: string;
+  /** Optional note on what the profile is for; absent when empty. */
+  desc?: string;
   /** Creation/update timestamp in ms. */
   t: number;
   weights: Record<string, number>;

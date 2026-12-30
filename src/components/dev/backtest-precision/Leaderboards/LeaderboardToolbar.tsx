@@ -94,8 +94,10 @@ export function LeaderboardToolbar(props: {
                     ))}
                 </Select>
                 <LeaderboardProfilesManager
+                    activeProfileName={activeProfileName}
                     entries={entries}
                     onChanged={onProfilesChanged}
+                    onSelectProfile={onSelectProfile}
                     profiles={profiles}
                 />
                 <ProductionConfigStatus

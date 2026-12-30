@@ -115,6 +115,54 @@ describe("leaderboard profiles store", () => {
         expect(await backtestLeaderboards.profiles.remove("MY MIX")).toBe(true);
         expect(await backtestLeaderboards.profiles.remove("MY MIX")).toBe(false);
     });
+
+    it("renames in place and refuses a name another profile holds", async () => {
+        const weights = { "leaderboard.gainPct": 1 };
+        await backtestLeaderboards.profiles.save({ name: "First", weights });
+        await backtestLeaderboards.profiles.save({ name: "Second", weights });
+
+        const renamed = await backtestLeaderboards.profiles.save(
+            { name: "Renamed", weights },
+            "first",
+        );
+        expect(renamed.profile?.name).toBe("Renamed");
+        expect(
+            (await backtestLeaderboards.profiles.list()).map((p) => p.name),
+        ).toEqual(["Daily Income", "Renamed", "Second"]);
+
+        const clash = await backtestLeaderboards.profiles.save(
+            { name: "second", weights },
+            "Renamed",
+        );
+        expect(clash.error).toContain("already exists");
+        expect(
+            (await backtestLeaderboards.profiles.list()).map((p) => p.name),
+        ).toEqual(["Daily Income", "Renamed", "Second"]);
+    });
+
+    it("keeps a trimmed description and drops an empty one", async () => {
+        const weights = { "leaderboard.gainPct": 1 };
+        const described = await backtestLeaderboards.profiles.save({
+            desc: "  Steady monthly income  ",
+            name: "Noted",
+            weights,
+        });
+        expect(described.profile?.desc).toBe("Steady monthly income");
+
+        const cleared = await backtestLeaderboards.profiles.save({
+            desc: "   ",
+            name: "Noted",
+            weights,
+        });
+        expect(cleared.profile && "desc" in cleared.profile).toBe(false);
+
+        const tooLong = await backtestLeaderboards.profiles.save({
+            desc: "x".repeat(301),
+            name: "Noted",
+            weights,
+        });
+        expect(tooLong.error).toContain("at most 300");
+    });
 });
 
 describe("leaderboard leaf reads", () => {
@@ -231,6 +279,7 @@ describe("leaderboard profiles over MCP", () => {
 
         const upsertResult = (await runtimeMcpTools.call({
             arguments: {
+                description: "Low drawdown first",
                 name: "Safe Compounder",
                 weights: {
                     "leaderboard.gainPct": 0.5,
@@ -241,8 +290,9 @@ describe("leaderboard profiles over MCP", () => {
             auth: authWith(["backtest.leaderboard.write"]),
             devToolsEnabled: true,
             name: "backtest_profile_upsert",
-        })) as { profile?: { name: string } };
+        })) as { profile?: { description?: string; name: string } };
         expect(upsertResult.profile?.name).toBe("Safe Compounder");
+        expect(upsertResult.profile?.description).toBe("Low drawdown first");
 
         await backtestLeaderboards.store.save({
             backtestConfig: { range: "1month", settings: { marker: 1 } },

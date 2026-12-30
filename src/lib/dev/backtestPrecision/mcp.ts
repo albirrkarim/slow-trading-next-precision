@@ -444,7 +444,15 @@ async function profileList() {
 
 async function profileUpsert(args: Record<string, unknown>) {
   const weights = isRecord(args.weights) ? args.weights : {};
+  const profiles = await backtestLeaderboards.profiles.list();
+  const key = String(args.name ?? "").trim().toLowerCase();
+  // An update that omits the description keeps the saved one.
+  const desc =
+    typeof args.description === "string"
+      ? args.description
+      : profiles.find((profile) => profile.name.toLowerCase() === key)?.desc;
   const result = await backtestLeaderboards.profiles.save({
+    desc,
     name: args.name,
     weights,
   });

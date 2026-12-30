@@ -219,7 +219,7 @@ const tools: RuntimeMcpTool[] = [
   },
   {
     name: "backtest_profile_upsert",
-    description: `${mcpSchema.WRITE_TOOL_NOTICE} LOCALHOST DEV INSTANCE ONLY. Create or update a leaderboard profile by name. weights maps metric leaf ids (from backtest_profile_list) to signed importance — positive rewards the metric, negative penalizes it; each is min-max normalized across entries after direction correction.`,
+    description: `${mcpSchema.WRITE_TOOL_NOTICE} LOCALHOST DEV INSTANCE ONLY. Create or update a leaderboard profile by name, with an optional description. weights maps metric leaf ids (from backtest_profile_list) to signed importance — positive rewards the metric, negative penalizes it; each is min-max normalized across entries after direction correction.`,
     permissions: ["backtest.leaderboard.write"],
     devOnly: true,
     inputSchema: mcpSchema.object(
@@ -227,6 +227,11 @@ const tools: RuntimeMcpTool[] = [
         name: {
           type: "string",
           description: "Profile name — case-insensitive upsert key (1-64 chars).",
+        },
+        description: {
+          type: "string",
+          description:
+            "Optional note on what the profile is for (max 300 chars). Omit to keep the saved one; pass an empty string to clear it.",
         },
         weights: {
           description:

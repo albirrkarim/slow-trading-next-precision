@@ -1,7 +1,11 @@
 import fs from "fs-extra";
 import path from "path";
 import { jsonFile } from "@/lib/system/storage";
-import { isProfileMetricId } from "./leaves";
+import {
+  isProfileMetricId,
+  PROFILE_DESC_MAX_LENGTH,
+  PROFILE_WEIGHT_MAX,
+} from "./leaves";
 import type { LeaderboardProfile } from "./types";
 
 /** Profiles live beside the per-entry files: storage/leaderboards/profiles.json. */
@@ -45,7 +49,8 @@ function isProfile(value: unknown): value is LeaderboardProfile {
 
 /**
  * Validates a profile for upsert: a non-empty name plus at least one weight
- * over known metric leaf ids with finite |weight| ≤ 10.
+ * over known metric leaf ids with finite |weight| ≤ 10, and an optional
+ * description of at most 300 characters.
  */
 function validate(
   profile: unknown,
@@ -59,6 +64,13 @@ function validate(
   if (name.length === 0 || name.length > 64) {
     return { error: "Profile name must be 1-64 characters." };
   }
+  const rawDesc: unknown = profile.desc;
+  const desc = typeof rawDesc === "string" ? rawDesc.trim() : "";
+  if (desc.length > PROFILE_DESC_MAX_LENGTH) {
+    return {
+      error: `Profile description must be at most ${PROFILE_DESC_MAX_LENGTH} characters.`,
+    };
+  }
   const entries = Object.entries(profile.weights);
   if (entries.length === 0) {
     return { error: "Profile must weight at least one metric." };
@@ -69,12 +81,16 @@ function validate(
     if (!isProfileMetricId(id)) {
       return { error: `Unknown metric leaf "${id}".` };
     }
-    if (!Number.isFinite(weight) || Math.abs(weight) > 10) {
-      return { error: `Weight for "${id}" must be a finite number within ±10.` };
+    if (!Number.isFinite(weight) || Math.abs(weight) > PROFILE_WEIGHT_MAX) {
+      return {
+        error: `Weight for "${id}" must be a finite number within ±${PROFILE_WEIGHT_MAX}.`,
+      };
     }
     weights[id] = weight;
   }
-  return { profile: { name, t: Date.now(), weights } };
+  return {
+    profile: { name, ...(desc ? { desc } : {}), t: Date.now(), weights },
+  };
 }
 
 /** Lists saved profiles, seeding the defaults when the file does not exist. */
@@ -94,18 +110,34 @@ async function list(): Promise<LeaderboardProfile[]> {
   }
 }
 
-/** Upserts a profile by name (case-insensitive match). */
+/** Index of the profile with this name (case-insensitive), or -1. */
+function indexOfName(profiles: LeaderboardProfile[], name: string): number {
+  const key = name.trim().toLowerCase();
+  return profiles.findIndex((profile) => profile.name.toLowerCase() === key);
+}
+
+/**
+ * Upserts a profile by name (case-insensitive match). `from` renames: the
+ * profile saved under that name is replaced in place by the new one, and the
+ * save is refused when the new name belongs to another profile.
+ */
 async function save(
   profile: unknown,
+  from?: string,
 ): Promise<{ error?: string; profile?: LeaderboardProfile }> {
   const result = validate(profile);
   if (!result.profile) return result;
   const profiles = await list();
-  const index = profiles.findIndex(
-    (existing) =>
-      existing.name.toLowerCase() === result.profile!.name.toLowerCase(),
-  );
-  if (index >= 0) profiles[index] = result.profile;
+  const index = indexOfName(profiles, result.profile.name);
+  const fromIndex = from ? indexOfName(profiles, from) : -1;
+  if (fromIndex >= 0 && fromIndex !== index) {
+    if (index >= 0) {
+      return {
+        error: `A profile named "${profiles[index].name}" already exists.`,
+      };
+    }
+    profiles[fromIndex] = result.profile;
+  } else if (index >= 0) profiles[index] = result.profile;
   else profiles.push(result.profile);
   await jsonFile.write.atomic(filePath(), { profiles });
   return result;

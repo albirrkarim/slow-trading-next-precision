@@ -151,6 +151,12 @@ export const LOWER_IS_BETTER: ReadonlySet<string> = new Set([
   "leaderboard.emptyBalance.max",
 ]);
 
+/** Longest description a profile may carry. */
+export const PROFILE_DESC_MAX_LENGTH = 300;
+
+/** Largest absolute weight a profile metric may have. */
+export const PROFILE_WEIGHT_MAX = 10;
+
 /** Every numeric leaf a profile may weight — label is the column's short name. */
 export const PROFILE_METRICS: ReadonlyArray<{ id: string; label: string }> = [
   { id: "minEquity", label: "Min Equity" },
@@ -274,6 +280,7 @@ export const SCORING_METHOD =
 export function describeProfile(profile: LeaderboardProfile) {
   return {
     name: profile.name,
+    ...(profile.desc ? { description: profile.desc } : {}),
     scoring: SCORING_METHOD,
     weights: profile.weights,
   };
