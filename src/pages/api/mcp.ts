@@ -139,6 +139,14 @@ export default async function mcpHandler(
   res.setHeader("Cache-Control", "no-store");
 
   if (req.method === "GET") {
+    // An MCP client opens a GET to listen for a server-sent event stream.
+    // This server has none: 405 tells the client so. Any other answer makes
+    // it reconnect in a loop.
+    if (String(req.headers.accept ?? "").includes("text/event-stream")) {
+      res.setHeader("Allow", ["POST"]);
+      res.status(405).json({ error: "No event stream: send JSON-RPC by POST." });
+      return;
+    }
     const appName = mcpServer.identity.getAppName();
     res.status(200).json({
       name: `PRECISION MCP (${appName})`,
